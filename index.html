@@ -72,7 +72,17 @@ h3{line-height:1.25}
 #quality .quality-card:first-child{grid-column:auto}
 #quality .quality-card img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:center}
 @media(max-width:760px){#quality .quality{grid-template-columns:minmax(0,1fr);gap:14px}}
-</style></head><body>
+</style>
+<style id="hero-autoplay-progress">
+.hero-tab{position:relative}
+.hero-tab.active{border-top-color:#D9E2F2}
+.hero-tab.active::before{content:'';position:absolute;top:-2px;left:0;width:100%;height:2px;background:#285AC0;transform:scaleX(0);transform-origin:left center;pointer-events:none;z-index:1}
+.hero-progress-ready .hero-tab.active::before{animation:hero-autoplay-fill 7000ms linear both;animation-play-state:paused}
+.hero-progress-ready.hero-running .hero-tab.active::before{animation-play-state:running}
+@keyframes hero-autoplay-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(max-width:760px){.hero-tab.active::after{background:#D9E2F2}.hero-tab.active::before{top:16px;height:3px;border-radius:5px}}
+</style>
+</head><body>
 <div class="top"><div class="wrap"><span>Тестовая версия · Реальные заказы не принимаются</span><span>Изготавливаем холсты за 2–4 рабочих дня</span></div></div>
 <header class="header"><div class="wrap"><a aria-label="ФотоКот, главная" class="brand" href="#top"><img alt="Логотип ФотоКот" class="" data-image="165" decoding="async" fetchpriority="high"/><div><strong>ФотоКот</strong><small>ПЕЧАТЬ НА ХОЛСТЕ</small></div></a><nav><a href="#catalog">Каталог</a><a href="#sizes">Размеры и цены</a><a href="#quality">О качестве</a><a href="#reviews">Отзывы</a><a href="#delivery">Доставка</a></nav><div class="headend"><a class="phone" href="tel:+79967702405">+7 996 770-24-05</a><button aria-label="Открыть корзину" class="btn sm mini-cart" id="cartButton">Корзина <span class="cartnum" hidden="" id="cartnum">0</span></button><button aria-expanded="false" aria-label="Открыть меню" class="menu" id="menuButton">☰</button></div></div><div class="mobile-nav" id="mobileNav"><a href="#catalog">Каталог</a><a href="#sizes">Размеры и цены</a><a href="#quality">О качестве</a><a href="#reviews">Отзывы</a><a href="#delivery">Доставка</a><a href="tel:+79967702405">+7 996 770-24-05</a></div></header>
 <main class="wrap" id="top"><section aria-label="Идеи для ваших фотографий" aria-roledescription="карусель" class="hero" id="heroSlider"><div class="hero-media"><img alt="Семейный портрет на холсте в светлом интерьере — интерьерная визуализация" decoding="async" fetchpriority="high" id="heroImage" src="assets/image-01.webp"/></div><div class="hero-text" id="heroCopy"><div class="eyebrow" id="heroEyebrow">Фото на холсте на заказ</div><h1><span id="heroLine1">Самое дорогое</span><br/><em id="heroLine2">всегда рядом.</em></h1><p id="heroDescription">Превращаем любимые фотографии в картины, которые делают дом уютнее, а подарки — особенными.</p><div class="hero-price"><span id="heroPriceLabel">Печать на холсте</span> <b id="heroSlidePrice">от 1 550 ₽</b></div><div class="actions"><button class="btn" data-order="photo" id="heroOrder"><span id="heroCta">Заказать холст</span><span aria-hidden="true">→</span></button><a class="hero-link" href="#catalog">Смотреть каталог</a></div></div></section><div aria-label="Выбор обложки" class="hero-navigation"><div class="hero-count"><b id="heroCurrent">01</b><span>/ 05</span></div><div aria-label="Темы баннеров" class="hero-tabs" role="group"><button aria-label="Обложка 1: Семейные фото" aria-pressed="true" class="hero-tab active" data-slide="0" type="button"><span class="hero-tab-number">01</span><span class="hero-tab-label">Семейные фото</span></button><button aria-label="Обложка 2: Свадьба" aria-pressed="false" class="hero-tab" data-slide="1" type="button"><span class="hero-tab-number">02</span><span class="hero-tab-label">Свадьба</span></button><button aria-label="Обложка 3: Семейная галерея" aria-pressed="false" class="hero-tab" data-slide="2" type="button"><span class="hero-tab-number">03</span><span class="hero-tab-label">Семейная галерея</span></button><button aria-label="Обложка 4: Фотоколлаж" aria-pressed="false" class="hero-tab" data-slide="3" type="button"><span class="hero-tab-number">04</span><span class="hero-tab-label">Фотоколлаж</span></button><button aria-label="Обложка 5: Для двоих" aria-pressed="false" class="hero-tab" data-slide="4" type="button"><span class="hero-tab-number">05</span><span class="hero-tab-label">Для двоих</span></button></div><div class="hero-controls"><button aria-label="Предыдущая обложка" id="heroPrev" type="button">←</button><button aria-label="Приостановить автоматическое переключение" aria-pressed="false" id="heroPause" type="button">Ⅱ</button><button aria-label="Следующая обложка" id="heroNext" type="button">→</button></div></div>
@@ -95,14 +105,42 @@ h3{line-height:1.25}
 const slides=[{"label":"Семейные фото","eyebrow":"Фото на холсте на заказ","line1":"Самое дорогое","line2":"всегда рядом.","desc":"Превращаем любимые фотографии в картины, которые делают дом уютнее, а подарки — особенными.","priceLabel":"Печать на холсте","price":"от 1 550 ₽","cta":"Заказать холст","product":"photo","src":null,"alt":"Семейный портрет на холсте в светлом интерьере — интерьерная визуализация"},{"label":"Свадьба","eyebrow":"Свадебные фотографии на холсте","line1":"Ваш особенный","line2":"день — навсегда.","desc":"Сохраните красоту и чувства свадебного дня в картине, которая станет частью вашего дома.","priceLabel":"Печать на холсте","price":"от 1 550 ₽","cta":"Заказать холст","product":"photo","src":"assets/image-47.webp","alt":"Элегантный интерьер с свадебным портретом — интерьерная визуализация"},{"label":"Семейная галерея","eyebrow":"Семейные фотографии на холсте","line1":"Вместе —","line2":"это красиво.","desc":"Создайте свою семейную галерею из нескольких холстов в едином стиле.","priceLabel":"Один холст","price":"от 1 550 ₽","cta":"Выбрать холсты","product":"photo","src":"assets/image-48.webp","alt":"Семейный портрет над светлой консолью — интерьерная визуализация"},{"label":"Фотоколлаж","eyebrow":"Фотоколлаж на холсте","line1":"Целая история","line2":"в одной картине.","desc":"Объединим любимые фотографии в коллаж, который будет напоминать о самых счастливых моментах.","priceLabel":"Фотоколлаж","price":"от 2 090 ₽","cta":"Заказать коллаж","product":"collage","src":"assets/image-49.webp","alt":"Уютный интерьер с фотоколлажем пары — интерьерная визуализация"},{"label":"Для двоих","eyebrow":"Подарок для любимых","line1":"Любовь —","line2":"в каждом кадре.","desc":"Подарите близкому человеку картину с вашей общей фотографией.","priceLabel":"Печать на холсте","price":"от 1 550 ₽","cta":"Заказать холст","product":"photo","src":"assets/image-50.webp","alt":"Романтичный холст в светлом интерьере — интерьерная визуализация"}];
 const by=id=>document.getElementById(id),hero=by('heroSlider'),nav=document.querySelector('.hero-navigation'),tabs=[...nav.querySelectorAll('.hero-tab')];
 slides[0].src=by('heroImage').src;
-let index=0, timer=null, pending=null, paused=matchMedia('(prefers-reduced-motion: reduce)').matches, hovering=false, focusing=false;
-const delay=10000;
-function schedule(){clearTimeout(timer);if(!paused&&!hovering&&!focusing&&!document.hidden)timer=setTimeout(()=>show(index+1),delay)}
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+const delay=7000;
+let index=0,timer=null,pending=null,paused=motion.matches,remaining=delay,startedAt=0;
+function stopClock(){
+  if(timer!==null){clearTimeout(timer);timer=null;remaining=Math.max(0,remaining-(performance.now()-startedAt))}
+  nav.classList.remove('hero-running');
+}
+function resetClock(){
+  stopClock();remaining=delay;
+  nav.classList.remove('hero-progress-ready');void nav.offsetWidth;nav.classList.add('hero-progress-ready');
+}
+function schedule(){
+  if(paused||document.hidden||pending!==null){stopClock();return}
+  if(timer!==null)return;
+  nav.classList.add('hero-running');startedAt=performance.now();
+  timer=setTimeout(()=>{timer=null;remaining=0;show(index+1)},remaining);
+}
 function pauseUI(){by('heroPause').textContent=paused?'▶':'Ⅱ';by('heroPause').setAttribute('aria-pressed',String(paused));by('heroPause').setAttribute('aria-label',paused?'Включить автоматическое переключение':'Приостановить автоматическое переключение')}
-function apply(n){index=n;const x=slides[n];by('heroImage').src=x.src;by('heroImage').alt=x.alt;by('heroEyebrow').textContent=x.eyebrow;by('heroLine1').textContent=x.line1;by('heroLine2').textContent=x.line2;by('heroDescription').textContent=x.desc;by('heroPriceLabel').textContent=x.priceLabel;by('heroSlidePrice').textContent=x.price;by('heroCta').textContent=x.cta;by('heroOrder').dataset.order=x.product;by('heroCurrent').textContent=String(n+1).padStart(2,'0');tabs.forEach((b,i)=>{b.classList.toggle('active',i===n);b.setAttribute('aria-pressed',String(i===n))});hero.classList.remove('switching');schedule()}
-function show(n){n=(n+slides.length)%slides.length;clearTimeout(timer);clearTimeout(pending);if(n===index){hero.classList.remove('switching');schedule();return}if(matchMedia('(prefers-reduced-motion: reduce)').matches){apply(n);return}hero.classList.add('switching');pending=setTimeout(()=>apply(n),190)}
-by('heroNext').onclick=()=>show(index+1);by('heroPrev').onclick=()=>show(index-1);by('heroPause').onclick=()=>{paused=!paused;pauseUI();schedule()};tabs.forEach((b,i)=>b.onclick=()=>show(i));
-for(const el of [hero,nav]){el.addEventListener('mouseenter',()=>{hovering=true;schedule()});el.addEventListener('mouseleave',()=>{hovering=false;schedule()});el.addEventListener('focusin',()=>{focusing=true;schedule()});el.addEventListener('focusout',()=>{setTimeout(()=>{focusing=hero.contains(document.activeElement)||nav.contains(document.activeElement);schedule()},0)});el.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1))}})}
-let touch=null;hero.addEventListener('touchstart',e=>{touch=[e.changedTouches[0].clientX,e.changedTouches[0].clientY]},{passive:true});hero.addEventListener('touchend',e=>{if(!touch)return;const dx=e.changedTouches[0].clientX-touch[0],dy=e.changedTouches[0].clientY-touch[1];if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.6)show(index+(dx<0?1:-1));touch=null},{passive:true});document.addEventListener('visibilitychange',schedule);pauseUI();schedule();
+function apply(n){
+  pending=null;index=n;const x=slides[n];
+  by('heroImage').src=x.src;by('heroImage').alt=x.alt;by('heroEyebrow').textContent=x.eyebrow;by('heroLine1').textContent=x.line1;by('heroLine2').textContent=x.line2;by('heroDescription').textContent=x.desc;by('heroPriceLabel').textContent=x.priceLabel;by('heroSlidePrice').textContent=x.price;by('heroCta').textContent=x.cta;by('heroOrder').dataset.order=x.product;by('heroCurrent').textContent=String(n+1).padStart(2,'0');
+  tabs.forEach((b,i)=>{b.classList.toggle('active',i===n);b.setAttribute('aria-pressed',String(i===n))});
+  hero.classList.remove('switching');resetClock();schedule();
+}
+function show(n){
+  n=(n+slides.length)%slides.length;stopClock();
+  clearTimeout(pending);pending=null;
+  if(n===index){hero.classList.remove('switching');resetClock();schedule();return}
+  if(motion.matches){apply(n);return}
+  hero.classList.add('switching');pending=setTimeout(()=>apply(n),190);
+}
+by('heroNext').onclick=()=>show(index+1);by('heroPrev').onclick=()=>show(index-1);
+by('heroPause').onclick=()=>{paused=!paused;pauseUI();schedule()};
+tabs.forEach((b,i)=>b.onclick=()=>show(i));
+for(const el of [hero,nav])el.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1))}});
+
+let touch=null;hero.addEventListener('touchstart',e=>{touch=[e.changedTouches[0].clientX,e.changedTouches[0].clientY]},{passive:true});hero.addEventListener('touchend',e=>{if(!touch)return;const dx=e.changedTouches[0].clientX-touch[0],dy=e.changedTouches[0].clientY-touch[1];if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.6)show(index+(dx<0?1:-1));touch=null},{passive:true});document.addEventListener('visibilitychange',schedule);if(motion.addEventListener)motion.addEventListener('change',e=>{if(e.matches){paused=true;pauseUI();schedule()}});resetClock();pauseUI();schedule();
 })();
 </script><script>document.addEventListener("click",function(e){const a=e.target.closest("a[href]");if(a && /^(tel:|mailto:|https:\/\/vk\.ru\/)/i.test(a.getAttribute("href"))){e.preventDefault();alert("Это демонстрационная версия сайта. Внешние контакты отключены.");}},true);</script></body></html>
