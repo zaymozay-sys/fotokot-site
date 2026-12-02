@@ -726,3 +726,6 @@ dialog.photo-lightbox:is(#galleryFull,#aboutImageDialog,#qualityDialog)[open]{po
 @media(max-width:1000px){.gift-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){#giftFinder{scroll-margin-top:0}.gift-finder{margin-bottom:20px;padding:16px}.gift-finder-copy p{font-size:14px}.gift-options button{min-height:76px}.gift-result{align-items:stretch;flex-direction:column;gap:3px}.gift-result button{text-align:left}.conversion-actions{width:100%}.conversion-actions .btn{flex:1 1 180px}}
 @media(max-width:480px){.gift-options{grid-template-columns:repeat(2,minmax(0,1fr))}.gift-options button:last-child{grid-column:1/-1}.gift-options button{min-height:66px}.gift-finder-copy h3{font-size:22px}.conversion-actions .btn{flex:1 1 100%}}
+
+/* Linked product landing pages */
+#catalog .product-detail-link{display:inline-flex;align-items:center;align-self:flex-start;color:var(--blue);font-size:13px;font-weight:600;min-height:34px;margin:3px 0 0}#catalog .product-detail-link:hover{text-decoration:underline}@media(max-width:760px){#catalog .product-detail-link{min-height:44px;font-size:14px}}

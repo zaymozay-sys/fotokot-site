@@ -68,3 +68,31 @@ test('minimum catalogue prices match product data', () => {
     assert.equal(result,'от'+String(min)+'₽');
   }
 });
+
+test('SEO pages are generated from the current catalogue and remain noindex', () => {
+  const build = require('../tools/build-product-pages.cjs');
+  const model = run('({products,assets,modularVariants,assemblyFee})');
+  const base = 'https://zaymozay-sys.github.io/fotokot-site/';
+  const expected = build(model, html, base);
+  const pages = Object.keys(expected).filter(name=>name.startsWith('products/'));
+  assert.equal(pages.length,data.products.length);
+  const titles=new Set(), canonicals=new Set();
+  assert.match(html,/name="robots" content="noindex, nofollow"/);
+  for(const [name,body] of Object.entries(expected)) assert.equal(read(name),body,'Regenerate pages after changing the catalogue: '+name);
+  for(const name of pages){
+    const body=read(name);
+    assert.match(body,/name="robots" content="noindex, nofollow"/);
+    assert.equal((body.match(/<h1>/g)||[]).length,1);
+    const title=body.match(/<title>([^<]+)<\/title>/)[1], canonical=body.match(/rel="canonical" href="([^"]+)"/)[1];
+    assert.equal(canonical,base+name);
+    assert.ok(!titles.has(title));titles.add(title);assert.ok(!canonicals.has(canonical));canonicals.add(canonical);
+    assert.ok(html.includes('href="'+name+'"'),'Missing homepage product link '+name);
+    JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    for(const m of body.matchAll(/(?:href|src)="([^"]+)"/g)){
+      const href=m[1];if(/^https?:|^#/.test(href))continue;
+      const relative=href.split(/[?#]/)[0];if(!relative)continue;
+      assert.ok(fs.existsSync(path.resolve(root,path.dirname(name),relative)),'Missing linked file '+relative);
+    }
+  }
+  assert.equal((read('sitemap.xml').match(/<loc>/g)||[]).length,pages.length+1);
+});

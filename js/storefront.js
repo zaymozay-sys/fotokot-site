@@ -26,3 +26,6 @@ async function copy(){if(!cart.length)return;const s=summary();$('manualOrderCop
 
 /* Keep visible popular format prices aligned with the catalogue. */
 document.querySelectorAll('.size-option[data-size]').forEach(button=>{const value=get('photo').prices[button.dataset.size];const label=button.querySelector('small');if(label&&Number.isFinite(value))text(label,money(value))});text($('sizePrice'),money(get('photo').prices[size]));
+
+/* Product landing pages can open the existing local estimate with a validated selection. */
+document.addEventListener('DOMContentLoaded',()=>{const next=new URL(location.href);const id=next.searchParams.get('order');const p=get(id);if(!p)return;const requested=next.searchParams.get('size');const selected=p.id==='modular'?(modularFind(requested)?.[0]):Object.prototype.hasOwnProperty.call(p.prices,requested)?requested:undefined;next.searchParams.delete('order');next.searchParams.delete('size');try{history.replaceState(history.state,'',next.pathname+next.search+next.hash)}catch{}order(id,selected)},{once:true});
