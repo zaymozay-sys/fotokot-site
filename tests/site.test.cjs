@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
-const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(m => m[1]);
+const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(([, src]) => src.split(/[?#]/, 1)[0]);
 const context = vm.createContext({});
 for (const name of ['js/catalog-data.js','js/pricing.js']) new vm.Script(read(name), {filename:name}).runInContext(context);
 const run = expression => vm.runInContext(expression, context);
