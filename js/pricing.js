@@ -1,0 +1,9 @@
+/* Shared calculations; no dependency on DOM or storage. */
+const assemblyFee=faces=>1000+(faces-1)*200;
+const money=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽';
+const modularRows=modularVariants.flatMap(v=>v.rows);
+const modularFind=key=>modularRows.find(r=>r[0]===key||r[1]===key);
+function packPrice(s){let a=s.split('×').map(Number);if(a.length!==2||a.some(n=>!Number.isFinite(n)||n<=0)||Math.max(...a)>80||Math.min(...a)>60)return null;if(s==='30×40'||s==='40×30')return 190;if(s==='60×80'||s==='80×60')return 350;return 290}
+function discountRows(rows){const groups={};rows.forEach(x=>{if(x.id==='photo'&&x.base!==null&&!x.custom)groups[x.size]=(groups[x.size]||0)+x.qty});const remaining={};Object.entries(groups).forEach(([k,q])=>remaining[k]=Math.floor(q/2)*2);return rows.map(x=>{const base=x.base??null,packCost=x.packCost??0;if(base===null)return {...x,discount:0,total:null};let high=0;if(x.id==='photo'&&!x.custom){high=Math.min(x.qty,remaining[x.size]||0);remaining[x.size]-=high}const discount=x.id==='photo'&&!x.custom?Math.round(base*(high*.1+(x.qty-high)*.05)*100)/100:0;return {...x,discount,total:Math.round((base*x.qty+packCost*x.qty-discount)*100)/100}})}
+function totals(rows){const priced=discountRows(rows);return priced.reduce((a,x)=>{if(x.base===null){a.pending+=1;a.knownPackaging+=(x.packCost||0)*x.qty}else a.goods+=x.base*x.qty;a.packaging+=(x.packCost||0)*x.qty;a.discount+=x.discount;a.total+=x.total===null?(x.packCost||0)*x.qty:x.total;return a},{goods:0,packaging:0,knownPackaging:0,discount:0,total:0,pending:0})}function localDate(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function catalogPrice(p){if(p.id==='modular')return 'от '+money(Math.min(...modularRows.map(r=>r[2])));const values=Object.values(p.prices);return values.length?'от '+money(Math.min(...values)+(p.id==='assembly'?assemblyFee(1):0)):p.fromlabel}
