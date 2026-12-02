@@ -1,5 +1,6 @@
-/* Demo link protection */
-document.addEventListener("click",function(e){const a=e.target.closest("a[href]");if(a && /^(tel:|mailto:|https:\/\/vk\.ru\/)/i.test(a.getAttribute("href"))){e.preventDefault();alert("Это демонстрационная версия сайта. Внешние контакты отключены.");}},true);
+/* External contact links are enabled only when the owner explicitly launches the site. */
+const siteMode=document.documentElement.dataset.siteMode==="live"?"live":"demo";
+document.addEventListener("click",function(e){const a=e.target.closest("a[href]");if(siteMode==="demo" && a && /^(tel:|mailto:|https:\/\/(?:www\.)?vk\.(?:ru|com)\/)/i.test(a.getAttribute("href"))){e.preventDefault();alert("Это демонстрационная версия сайта. Внешние контакты отключены.");}},true);
 
 ;
 /* canvas-count-script */
