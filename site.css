@@ -334,8 +334,8 @@ h3{line-height:1.25}
 @media(max-width:760px){#sizes .sizebox{display:block}#sizes .size-photo img{width:100%;height:auto}}
 
 
-/* feedback-form-style */
-#feedbackCard{scroll-margin-top:100px}#feedbackForm{display:grid;gap:0}#feedbackForm label:not(.feedback-consent){margin:12px 0 6px;font-weight:500}#feedbackForm input:not([type=checkbox]),#feedbackForm textarea{display:block;width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:#fff;color:inherit;font:inherit;font-size:15px;padding:12px 14px;outline:none}#feedbackForm input:not([type=checkbox]){min-height:46px}#feedbackForm textarea{margin-bottom:0;resize:vertical;min-height:116px}#feedbackForm input:focus-visible,#feedbackForm textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}#feedbackForm .feedback-optional{font-weight:400;color:var(--muted)}#feedbackForm .feedback-consent{display:flex;align-items:flex-start;gap:9px;margin:16px 0;line-height:1.45;font-size:13px;color:var(--muted)}#feedbackForm .feedback-consent input{width:17px;height:17px;flex:0 0 17px;margin:2px 0 0;accent-color:var(--blue)}#feedbackForm .btn{justify-self:start}#feedbackForm .btn:disabled{opacity:.58;cursor:not-allowed}#feedbackForm .feedback-note{font-size:13px;line-height:1.5;margin:10px 0 0}#feedbackForm [hidden]{display:none!important}#feedbackForm .feedback-note[data-state=success]{color:#26704a}#feedbackForm .feedback-note[data-state=error]{color:#a23737}@media(max-width:760px){#feedbackForm .btn{width:100%;justify-content:center}#feedbackCard{scroll-margin-top:80px}}
+/* Contact anchor */
+#feedbackCard{scroll-margin-top:100px}@media(max-width:760px){#feedbackCard{scroll-margin-top:80px}}
 
 /* love-product-detail */
 #galleryDialog .love-intro{display:grid;gap:9px;margin:4px 0 16px}#galleryDialog .love-intro p{margin:0;line-height:1.6}#galleryDialog .love-phrases{border:1px solid var(--line);border-radius:12px;background:var(--ice);margin:0 0 16px;padding:0 14px}#galleryDialog .love-phrases summary{cursor:pointer;padding:13px 0;font-weight:600;color:var(--blue);line-height:1.45}#galleryDialog .love-phrases summary small{display:block;font-weight:400;color:var(--muted);margin:3px 0 0 17px}#galleryDialog .love-phrases ul{padding-left:22px;margin:0 0 12px;display:grid;gap:8px;line-height:1.5}#galleryDialog .love-phrases p{font-size:13px;margin:0 0 14px;color:var(--muted)}#galleryDialog .love-phrases summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
@@ -446,7 +446,7 @@ main:focus{outline:none}#top{scroll-margin-top:100px}
 .upload:focus-within{outline:3px solid #86A5E3;outline-offset:3px}
 button:disabled{cursor:not-allowed;opacity:.58}
 .gallery-toolbar button,.close,.menu{min-width:44px;min-height:44px}
-@media(max-width:760px){.formgrid select,.formgrid textarea,.formgrid input:not([type=file]),#feedbackForm input:not([type=checkbox]),#feedbackForm textarea{font-size:16px!important}.product-bottom .circle{min-height:44px}.mobile-nav a{padding:8px 0}.header .wrap,.product-info,.size-text,.modal-content{min-width:0}.summary-buttons .btn{min-height:44px}.cartline{overflow-wrap:anywhere}.hero-controls button,.review-controls button{min-height:44px;min-width:44px}}
+@media(max-width:760px){.formgrid select,.formgrid textarea,.formgrid input:not([type=file]){font-size:16px!important}.product-bottom .circle{min-height:44px}.mobile-nav a{padding:8px 0}.header .wrap,.product-info,.size-text,.modal-content{min-width:0}.summary-buttons .btn{min-height:44px}.cartline{overflow-wrap:anywhere}.hero-controls button,.review-controls button{min-height:44px;min-width:44px}}
 
 
 /* mobile-revision-20261202 */
