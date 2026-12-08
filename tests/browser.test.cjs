@@ -6,6 +6,7 @@ const path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.xml':'application/xml','.txt':'text/plain','.woff2':'font/woff2'};
+const csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'";
 let browser,server,origin;
 before(async()=>{
   if(process.env.FOTOKOT_TEST_URL){
@@ -15,7 +16,7 @@ before(async()=>{
     const url=new URL(req.url,'http://localhost');
     const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));
     if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
-    res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});
+    res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream',...(path.extname(file)==='.html'?{'Content-Security-Policy':csp}:{})});
     fs.createReadStream(file).pipe(res);
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -28,10 +29,12 @@ async function withPage(width,height,fn){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',isMobile:width<=600,hasTouch:width<=600,deviceScaleFactor:1});
   const page=await context.newPage();
   const errors=[];
+  await page.addInitScript(()=>{window.__cspViolations=[];document.addEventListener('securitypolicyviolation',event=>window.__cspViolations.push({directive:event.effectiveDirective,blocked:event.blockedURI,disposition:event.disposition}));});
   page.on('pageerror',error=>errors.push(error.message));
+  page.on('console',msg=>{if(/violates the following Content Security Policy|violates.*Content Security Policy directive|Refused to.*Content Security Policy/i.test(msg.text()))errors.push(msg.text());});
   page.on('response',response=>{if(response.url().startsWith(origin+'/')&&response.status()>=400)errors.push(response.status()+' '+response.url());});
-  await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
-  try{await fn(page);assert.deepEqual(errors,[]);}catch(error){
+  await page.route('**/*',route=>(route.request().url().startsWith(origin+'/')||/^(blob:|data:)/.test(route.request().url()))?route.continue():route.abort());
+  try{await fn(page);assert.deepEqual(await page.evaluate(()=>window.__cspViolations||[]),[],'CSP violations');assert.deepEqual(errors,[]);}catch(error){
     fs.mkdirSync(path.join(root,'test-results'),{recursive:true});
     await page.screenshot({path:path.join(root,'test-results',new URL(origin).hostname+'-'+width+'-'+Date.now()+'.png'),fullPage:false,timeout:5000}).catch(()=>{});
     throw error;
@@ -117,5 +120,45 @@ test('product deep link opens selected calculator and rejects unavailable dimens
     await page.locator('#customWidth').fill('42');await page.locator('#customHeight').fill('42');
     assert.ok(await page.locator('#addCart').isEnabled());
     assert.match(await page.locator('#estimate').innerText(),/По согласованию/);
+  });
+});
+
+test('CSP, security headers and all nine product pages',async()=>{
+  await withPage(390,844,async page=>{
+    for(const name of ['','products/foto-na-holste.html','products/fotokollazh.html','products/holst-s-chasami.html','products/love-is.html','products/modulnye-kartiny.html','products/polaroid.html','products/restavratsiya-foto.html','products/sbornyy-portret.html','products/stilizovannyy-portret.html']){
+      const response=await page.goto(origin+'/'+name,{waitUntil:'load'});
+      assert.equal(response.status(),200,name);
+      const headers=response.headers();
+      const policy=headers['content-security-policy']||headers['content-security-policy-report-only'];
+      assert.equal(policy,csp,name+' CSP mismatch');
+      if(process.env.FOTOKOT_TEST_URL){
+        assert.equal(headers['x-content-type-options'],'nosniff');
+        assert.equal(headers['x-frame-options'],'DENY');
+        assert.equal(headers['referrer-policy'],'strict-origin-when-cross-origin');
+        assert.match(headers['strict-transport-security']||'',/max-age=\d+/);
+        assert.match(headers['permissions-policy']||'',/camera=\(\)/);
+      }
+      assert.deepEqual(await page.evaluate(()=>window.__cspViolations||[]),[],name);
+    }
+  });
+});
+test('gallery, local photo preview and demo contact block under CSP',async()=>{
+  await withPage(390,844,async page=>{
+    await page.goto(origin+'/',{waitUntil:'load'});
+    await page.locator('button[data-gallery="photo"]').first().click();
+    await visible(page,'#galleryDialog');
+    await page.waitForFunction(()=>{const img=document.querySelector('#galleryMain img');return img&&img.complete&&img.naturalWidth>0});
+    await page.locator('#galleryNext').click();
+    await page.waitForFunction(()=>{const img=document.querySelector('#galleryMain img');return img&&img.complete&&img.naturalWidth>0});
+    await page.locator('#galleryZoom').click();await visible(page,'#galleryFull');
+    await page.waitForFunction(()=>{const img=document.getElementById('galleryFullImage');return img.complete&&img.naturalWidth>0});
+    await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+    await page.locator('#sizeOrder').click();await visible(page,'#orderDialog');
+    await page.locator('#fileInput').setInputFiles(path.join(root,'assets/image-16.png'));
+    await page.waitForFunction(()=>{const img=document.querySelector('#uploadPreview img');return img&&img.complete&&img.naturalWidth>0&&img.src.startsWith('blob:')});
+    await page.keyboard.press('Escape');
+    const dialog=page.waitForEvent('dialog');
+    const click=page.locator('#feedbackCard a[href^="https://vk.ru/"]').click();
+    const alert=await dialog;assert.match(alert.message(),/демонстрацион/);await alert.accept();await click;
   });
 });
