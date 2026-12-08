@@ -142,3 +142,11 @@ test('hero preload matches responsive picture sources',()=>{
   assert.match(html,/<link rel="preload" as="image" media="\(min-width: 761px\)" imagesrcset="assets\/image-01-850\.webp/);
   assert.match(html,/<source id="heroMobileSource" media="\(max-width: 760px\)" srcset="assets\/fotokot-hero-mobile-family-test-dec2\.webp"/);
 });
+
+
+test('stylesheet and script cache keys match actual file content',()=>{
+  const {version,updateHome}=require('../tools/version-assets.cjs');
+  assert.equal(updateHome(html),html,'Run node tools/version-assets.cjs after changing CSS or JavaScript');
+  for(const file of ['site.css',...scripts]) assert.ok(html.includes(file+'?v='+version(file)),file);
+  for(const name of fs.readdirSync(path.join(root,'products')).filter(n=>n.endsWith('.html'))) assert.ok(read('products/'+name).includes('product-page.css?v='+version('product-page.css')),name);
+});
