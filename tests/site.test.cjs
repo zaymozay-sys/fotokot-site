@@ -108,3 +108,30 @@ test('production domain metadata and demo crawl policy agree', () => {
   assert.equal(read('robots.txt').trim(),'User-agent: *\\nDisallow: /'.replace(/\\n/g,'\n'));
   for (const [,loc] of read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)) assert.ok(loc.startsWith(base));
 });
+
+
+test('cart drafts restore current prices, not stored prices or personal files',()=>{
+  const saved=[{id:'photo',size:'40×60',qty:2,pack:true,ribbon:'invalid',base:1,packCost:1,name:'fake',comment:'private',files:['private'],fileCount:7,date:'2027-02-30'}, {id:'assembly',size:'40×60',qty:1,faces:3},{id:'modular',size:'50×70',modularCode:'2.1',qty:1,pack:true},{id:'photo',size:'custom',qty:1,custom:true,customWidth:42,customHeight:42,pack:true,date:'2028-02-29'}];
+  const result=JSON.parse(run('JSON.stringify(restoreCart('+JSON.stringify(saved)+'))'));
+  assert.equal(result.length,4);
+  assert.equal(result[0].base,2550);assert.equal(result[0].packCost,290);assert.equal(result[0].ribbon,'Синяя');assert.equal(result[0].date,'');
+  assert.equal(result[1].base,3950);assert.equal(result[2].base,3990);assert.equal(result[2].pack,false);assert.equal(result[3].base,null);assert.equal(result[3].packCost,290);assert.equal(result[3].date,'2028-02-29');
+  const draft=JSON.parse(run('JSON.stringify(cartDraft('+JSON.stringify(saved)+'))'));
+  for(const row of draft) for(const key of ['comment','files','fileCount','base','packCost','name']) assert.ok(!(key in row),key+' should not persist');
+  const again=JSON.parse(run('JSON.stringify(restoreCart('+JSON.stringify(draft)+'))'));
+  assert.deepEqual(again,result);
+});
+test('cart restore rejects malformed quantities, unavailable sizes and unknown products',()=>{
+  const bad=[null,{}, {id:'unknown',size:'40×60',qty:1},...[-1,0,1.5,21,'2'].map(qty=>({id:'photo',size:'40×60',qty})),{id:'photo',size:'100×120',qty:1},{id:'photo',size:'custom',qty:1,custom:true,customWidth:120,customHeight:100},{id:'photo',size:'custom',qty:1,custom:true,customWidth:301,customHeight:1},{id:'modular',size:'unknown',qty:1}];
+  assert.equal(run('restoreCart('+JSON.stringify(bad)+').length'),0);
+  assert.equal(run('restoreCart(null).length'),0);
+  assert.equal(run('restoreCart(Array.from({length:101},()=>({id:"photo",size:"40×60",qty:1}))).length'),100);
+});
+test('discounts are regrouped by format when cart quantities change',()=>{
+  const rows=[{id:'photo',size:'40×60',qty:1,base:2550,packCost:290},{id:'photo',size:'40×60',qty:2,base:2550,packCost:0},{id:'photo',size:'50×70',qty:1,base:3190,packCost:0},{id:'collage',size:'40×60',qty:1,base:2850,packCost:0}];
+  const calc=r=>JSON.parse(run('JSON.stringify(totals('+JSON.stringify(r)+'))'));
+  assert.equal(calc(rows).discount,797);
+  assert.equal(calc(rows).total,13183);
+  rows[1].qty=1;assert.equal(calc(rows).discount,669.5);
+  rows.splice(1,1);assert.equal(calc(rows).discount,287);
+});
