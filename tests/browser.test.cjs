@@ -8,6 +8,9 @@ const root=path.resolve(__dirname,'..');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.xml':'application/xml','.txt':'text/plain'};
 let browser,server,origin;
 before(async()=>{
+  if(process.env.FOTOKOT_TEST_URL){
+    origin=new URL(process.env.FOTOKOT_TEST_URL).origin;
+  }else{
   server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));
@@ -17,6 +20,7 @@ before(async()=>{
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   origin='http://127.0.0.1:'+server.address().port;
+  }
   browser=await chromium.launch({headless:true});
 });
 after(async()=>{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve));});
@@ -27,7 +31,11 @@ async function withPage(width,height,fn){
   page.on('pageerror',error=>errors.push(error.message));
   page.on('response',response=>{if(response.url().startsWith(origin+'/')&&response.status()>=400)errors.push(response.status()+' '+response.url());});
   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
-  try{await fn(page);assert.deepEqual(errors,[]);}finally{await context.close();}
+  try{await fn(page);assert.deepEqual(errors,[]);}catch(error){
+    fs.mkdirSync(path.join(root,'test-results'),{recursive:true});
+    await page.screenshot({path:path.join(root,'test-results',new URL(origin).hostname+'-'+width+'-'+Date.now()+'.png'),fullPage:false,timeout:5000}).catch(()=>{});
+    throw error;
+  }finally{await context.close();}
 }
 async function visible(page,selector){await page.locator(selector).waitFor({state:'visible'});}
 async function fit(page,selector){
