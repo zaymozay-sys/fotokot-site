@@ -135,3 +135,10 @@ test('discounts are regrouped by format when cart quantities change',()=>{
   rows[1].qty=1;assert.equal(calc(rows).discount,669.5);
   rows.splice(1,1);assert.equal(calc(rows).discount,287);
 });
+
+
+test('hero preload matches responsive picture sources',()=>{
+  assert.match(html,/<link rel="preload" as="image" media="\(max-width: 760px\)" href="assets\/fotokot-hero-mobile-family-test-dec2\.webp"/);
+  assert.match(html,/<link rel="preload" as="image" media="\(min-width: 761px\)" imagesrcset="assets\/image-01-850\.webp/);
+  assert.match(html,/<source id="heroMobileSource" media="\(max-width: 760px\)" srcset="assets\/fotokot-hero-mobile-family-test-dec2\.webp"/);
+});

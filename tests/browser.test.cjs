@@ -58,6 +58,16 @@ for(const [width,height] of [[320,720],[390,844],[768,1024],[1440,900]]){
       await visible(page,'#heroOrder');await fit(page,'#heroOrder');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page has horizontal overflow');
       assert.ok(await page.locator('#heroImage').evaluate(img=>img.complete&&img.naturalWidth>0),'hero failed to load');
+      const perf=await page.evaluate(()=>({
+        hero:document.getElementById('heroImage').currentSrc,
+        resources:performance.getEntriesByType('resource').map(r=>({name:new URL(r.name).pathname,bytes:r.encodedBodySize})),
+        domReady:Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)
+      }));
+      console.log('PERF '+width+'px '+JSON.stringify({hero:perf.hero,requests:perf.resources.length,encodedBytes:perf.resources.reduce((n,r)=>n+r.bytes,0),domReadyMs:perf.domReady}));
+      if(!process.env.FOTOKOT_TEST_URL&&width<=760){
+        assert.ok(perf.hero.endsWith('/fotokot-hero-mobile-family-test-dec2.webp'),'mobile hero not selected');
+        assert.ok(!perf.resources.some(r=>/\/image-01(?:-850)?\.webp$/.test(r.name)),'unnecessary desktop hero request on mobile');
+      }
       if(await page.locator('#menuButton').isVisible()){
         await page.locator('#menuButton').click();
         assert.equal(await page.locator('#menuButton').getAttribute('aria-expanded'),'true');
