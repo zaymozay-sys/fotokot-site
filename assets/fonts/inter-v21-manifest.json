@@ -1,0 +1,47 @@
+{
+  "source": "https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap",
+  "assets": [
+    {
+      "file": "UcCo3FwrK3iLTcvhYwYL8g.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcvhYwYL8g.woff2",
+      "size": 30200,
+      "sha256": "93c5ac80e25cda1cf289206c724027eeb187c9d398106f0079a912cbe80616ce"
+    },
+    {
+      "file": "UcCo3FwrK3iLTcviYwY.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcviYwY.woff2",
+      "size": 72920,
+      "sha256": "2c295d99e26dcf357d4d01bcf270fd6924b600c9a13dd8c363ef114f4c6976fa"
+    },
+    {
+      "file": "UcCo3FwrK3iLTcvmYwYL8g.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcvmYwYL8g.woff2",
+      "size": 29636,
+      "sha256": "e1dea13a93c69f52837e370541ffe132508352666e9288ab910f2c422f4b9b50"
+    },
+    {
+      "file": "UcCo3FwrK3iLTcvsYwYL8g.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcvsYwYL8g.woff2",
+      "size": 133336,
+      "sha256": "5e6d4fe9d9f4bff8b2a2469d25ab19576bb85331e22c6ed51398e16f95d56a9c"
+    },
+    {
+      "file": "UcCo3FwrK3iLTcvtYwYL8g.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcvtYwYL8g.woff2",
+      "size": 15292,
+      "sha256": "c1efef8d98ca37cdd26a11b3072c9da57602007fac0a526aeecd14227a41e1f0"
+    },
+    {
+      "file": "UcCo3FwrK3iLTcvuYwYL8g.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcvuYwYL8g.woff2",
+      "size": 17376,
+      "sha256": "e0f32d9ee75a83f4031e1a7bc8926f962278e282d3535be7d8dbeb3bd62914b5"
+    },
+    {
+      "file": "UcCo3FwrK3iLTcvvYwYL8g.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcvvYwYL8g.woff2",
+      "size": 41520,
+      "sha256": "e3a8d2d7497a325b85c2e0c9d931ba1741415d23d1f828ebc5ce8c116dab44e8"
+    }
+  ]
+}

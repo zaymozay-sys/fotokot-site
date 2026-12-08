@@ -150,3 +150,22 @@ test('stylesheet and script cache keys match actual file content',()=>{
   for(const file of ['site.css',...scripts]) assert.ok(html.includes(file+'?v='+version(file)),file);
   for(const name of fs.readdirSync(path.join(root,'products')).filter(n=>n.endsWith('.html'))) assert.ok(read('products/'+name).includes('product-page.css?v='+version('product-page.css')),name);
 });
+
+
+test('local Inter resources retain the captured original hashes and unicode ranges',()=>{
+  const crypto=require('node:crypto');
+  const css=read('assets/fonts/inter-v21.css');
+  const manifest=JSON.parse(read('assets/fonts/inter-v21-manifest.json'));
+  assert.match(html,/href="assets\/fonts\/inter-v21\.css"/);
+  assert.doesNotMatch(html,/fonts\.(googleapis|gstatic)\.com/);
+  assert.equal(manifest.assets.length,7);
+  assert.equal((css.match(/unicode-range:/g)||[]).length,7);
+  assert.equal((css.match(/font-weight: 400 800;/g)||[]).length,7);
+  for(const entry of manifest.assets){
+    const bytes=fs.readFileSync(path.join(root,'assets/fonts',entry.file));
+    assert.equal(bytes.length,entry.size);
+    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),entry.sha256);
+    assert.ok(css.includes('url('+entry.file+')'));
+  }
+  assert.match(read('assets/fonts/OFL-Inter.txt'),/SIL OPEN FONT LICENSE Version 1\.1/);
+});

@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.xml':'application/xml','.txt':'text/plain'};
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.xml':'application/xml','.txt':'text/plain','.woff2':'font/woff2'};
 let browser,server,origin;
 before(async()=>{
   if(process.env.FOTOKOT_TEST_URL){
@@ -56,6 +56,14 @@ for(const [width,height] of [[320,720],[390,844],[768,1024],[1440,900]]){
     await withPage(width,height,async page=>{
       await page.goto(origin+'/',{waitUntil:'load'});
       await visible(page,'#heroOrder');await fit(page,'#heroOrder');
+      if(await page.locator('link[href="assets/fonts/inter-v21.css"]').count()){
+        const loaded=await page.evaluate(async()=>{
+          const faces=await document.fonts.load('400 16px Inter','ФотоКот ABC');
+          await document.fonts.ready;
+          return faces.length>=2&&faces.every(face=>face.status==='loaded');
+        });
+        assert.ok(loaded,'local Cyrillic and Latin Inter fonts did not load');
+      }
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page has horizontal overflow');
       assert.ok(await page.locator('#heroImage').evaluate(img=>img.complete&&img.naturalWidth>0),'hero failed to load');
       const perf=await page.evaluate(()=>({
