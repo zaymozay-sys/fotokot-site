@@ -72,7 +72,7 @@ test('minimum catalogue prices match product data', () => {
 test('SEO pages are generated from the current catalogue and remain noindex', () => {
   const build = require('../tools/build-product-pages.cjs');
   const model = run('({products,assets,modularVariants,assemblyFee})');
-  const base = 'https://zaymozay-sys.github.io/fotokot-site/';
+  const base = 'https://fotokotprint.ru/';
   const expected = build(model, html, base);
   const pages = Object.keys(expected).filter(name=>name.startsWith('products/'));
   assert.equal(pages.length,data.products.length);
@@ -97,4 +97,14 @@ test('SEO pages are generated from the current catalogue and remain noindex', ()
   assert.equal((read('sitemap.xml').match(/<loc>/g)||[]).length,pages.length+1);
 });
 
-test('prelaunch mode remains demo and feedback is explicit',()=>{assert.match(html,/<html lang="ru" data-site-mode="demo">/);assert.match(html,/id="feedbackDataNote"/);assert.match(html,/id="clearLocalCart"/);assert.match(read('js/page-features.js'),/siteMode==="demo"/);assert.match(read('js/storefront.js'),/localStorage.removeItem\('fotokot-cart-v2'\)/)});
+test('prelaunch mode remains demo and feedback is explicit',()=>{assert.match(html,/<html lang="ru" data-site-mode="demo">/);assert.match(html,/id="feedbackCard"/);assert.doesNotMatch(html,/<form\b|formspree\.io/i);assert.match(html,/id="clearLocalCart"/);assert.match(read('js/page-features.js'),/siteMode==="demo"/);assert.match(read('js/storefront.js'),/localStorage.removeItem\('fotokot-cart-v2'\)/)});
+
+
+test('production domain metadata and demo crawl policy agree', () => {
+  const base = 'https://fotokotprint.ru/';
+  assert.ok(html.includes('rel="canonical" href="'+base+'"'));
+  assert.ok(html.includes('property="og:url" content="'+base+'"'));
+  assert.doesNotMatch(html,/zaymozay-sys\.github\.io\/fotokot-site/);
+  assert.equal(read('robots.txt').trim(),'User-agent: *\\nDisallow: /'.replace(/\\n/g,'\n'));
+  for (const [,loc] of read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)) assert.ok(loc.startsWith(base));
+});
