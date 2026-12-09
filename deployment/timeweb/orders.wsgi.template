@@ -9,9 +9,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Set this to the absolute private installation directory when deploying.
-PRIVATE = Path.home() / "fotokot-private"
 PUBLIC = Path(__file__).resolve().parent
+# Timeweb isolates WSGI to the site directory; keep private files beside public_html.
+PRIVATE = PUBLIC.parent / "private"
 if PRIVATE.is_symlink() or not PRIVATE.is_dir() or PRIVATE.stat().st_mode & 0o077:
     raise RuntimeError("Invalid private app directory")
 PRIVATE = PRIVATE.resolve()
