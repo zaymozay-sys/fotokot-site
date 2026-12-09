@@ -97,7 +97,7 @@ test('SEO pages are generated from the current catalogue and remain noindex', ()
   assert.equal((read('sitemap.xml').match(/<loc>/g)||[]).length,pages.length+1);
 });
 
-test('prelaunch mode remains demo and feedback is explicit',()=>{assert.match(html,/<html lang="ru" data-site-mode="demo">/);assert.match(html,/id="feedbackCard"/);assert.doesNotMatch(html,/<form\b|formspree\.io/i);assert.match(html,/id="clearLocalCart"/);assert.match(read('js/page-features.js'),/siteMode==="demo"/);assert.match(read('js/storefront.js'),/localStorage.removeItem\('fotokot-cart-v2'\)/)});
+test('prelaunch mode remains demo and feedback is explicit',()=>{assert.match(html,/<html lang="ru" data-site-mode="demo">/);assert.match(html,/id="feedbackCard"/);assert.doesNotMatch(html,/<form\b|<iframe\b|<script\b[^>]*\bsrc=["\'](?:https?:)?\/\//i);assert.match(html,/id="clearLocalCart"/);assert.match(read('js/page-features.js'),/siteMode==="demo"/);assert.match(read('js/storefront.js'),/localStorage.removeItem\('fotokot-cart-v2'\)/)});
 
 
 test('production domain metadata and demo crawl policy agree', () => {
