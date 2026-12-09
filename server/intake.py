@@ -14,13 +14,15 @@ from pathlib import Path
 
 from flask import Flask, request, jsonify
 from PIL import Image
+from pillow_heif import register_heif_opener
+register_heif_opener(thumbnails=False)
 
 MIB = 1024 * 1024
 MAX_FILE = 50 * MIB
 MAX_TOTAL = 200 * MIB
 MAX_FILES = 100
 RESERVE = 1024 * MIB
-FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "HEIF": ".heic", "TIFF": ".tif", "BMP": ".bmp", "GIF": ".gif", "AVIF": ".avif"}
 METHODS = {"Уточним позже", "Самовывоз в Липецке", "Курьер Яндекса", "Отправка через Яндекс", "Отправка через Ozon"}
 Image.MAX_IMAGE_PIXELS = 100_000_000
 
@@ -40,7 +42,7 @@ def config():
     if not offer.is_relative_to(public) or not offer.is_file():
         raise RuntimeError("invalid offer path")
     scanner = os.environ.get("FOTOKOT_SCANNER", "clamdscan")
-    if scanner not in ("clamdscan", "clamscan") or not shutil.which(scanner):
+    if scanner not in ("none", "clamdscan", "clamscan") or (scanner != "none" and not shutil.which(scanner)):
         raise RuntimeError("scanner missing")
     return root, offer
 
@@ -135,9 +137,9 @@ def save_original(upload, folder, index, remaining):
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         try:
-            with Image.open(tmp) as image:
+            with Image.open(tmp, formats=list(FORMATS)) as image:
                 kind = image.format
-                if kind not in FORMATS or getattr(image, "n_frames", 1) != 1:
+                if kind not in FORMATS:
                     raise ValueError("format")
                 image.verify()
         except (OSError, Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
@@ -194,7 +196,7 @@ def intake():
                 info = save_original(request.files[f"photo_{i}_{j}"],stage,(i,j),MAX_TOTAL-size)
                 size += info["bytes"]
                 payload["attachments"].append(info)
-        if payload["attachments"]:
+        if payload["attachments"] and os.environ.get("FOTOKOT_SCANNER", "clamdscan") != "none":
             scanner = os.environ.get("FOTOKOT_SCANNER", "clamdscan")
             args = [scanner, "--no-summary"]
             if scanner == "clamdscan":
