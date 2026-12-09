@@ -19,6 +19,12 @@ HOSTS={"127.0.0.1:8765","localhost:8765"}
 BASE="""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Заказы · ФотоКот</title><style>
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6fa;color:#253247}header{background:#253247;color:white;padding:17px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header a{color:white}main{max-width:1080px;margin:24px auto;padding:0 16px}h1{font-size:26px}h2{font-size:20px}a{color:#285ac0;overflow-wrap:anywhere}section{background:white;border:1px solid #dce3ee;border-radius:14px;padding:20px;margin:16px 0}button,.button{display:inline-block;border:0;border-radius:8px;background:#285ac0;color:white;padding:10px 16px;font:inherit;cursor:pointer;text-decoration:none}input,select{font:inherit;max-width:100%;padding:9px;border:1px solid #bcc8da;border-radius:7px}label{display:block;margin-bottom:7px}form{margin:10px 0}.muted{color:#64748b}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}td,th{padding:12px 8px;text-align:left;border-bottom:1px solid #e5eaf2}dl{display:grid;grid-template-columns:minmax(100px,1fr) 3fr;gap:8px 12px}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.danger{color:#9a271e}.photo-list{padding-left:20px}li{overflow-wrap:anywhere}.error{color:#9a271e}@media(max-width:520px){section{padding:14px}dl{grid-template-columns:1fr;gap:3px}dd{margin-bottom:8px}}</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
 
+def sha256_stream(stream):
+    digest=hashlib.sha256()
+    for block in iter(lambda: stream.read(1024*1024), b''):
+        digest.update(block)
+    return digest.hexdigest()
+
 def settings():
     if os.environ.get("FOTOKOT_PANEL_ENABLED")!="1":
         abort(503)
@@ -188,7 +194,7 @@ def verified(root,row,item):
     file=safe_child(folder,item["stored_name"])
     if not file.is_file(): abort(404)
     with file.open("rb") as stream:
-        if hashlib.file_digest(stream,"sha256").hexdigest()!=item["sha256"] or file.stat().st_size!=item["bytes"]:
+        if sha256_stream(stream)!=item["sha256"] or file.stat().st_size!=item["bytes"]:
             abort(409)
     return file
 
