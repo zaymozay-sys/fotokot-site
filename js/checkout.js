@@ -1,0 +1,81 @@
+/* Final checkout for the existing cart. No customer data is persisted in the browser. */
+(()=>{
+  const section=$('siteCheckout'),form=$('checkoutForm'),fields=$('checkoutFields'),status=$('checkoutStatus'),progress=$('checkoutProgress'),send=$('checkoutSend'),dialog=$('cartDialog');
+  if(!section||!form)return;
+  const live=document.documentElement.dataset.siteMode==='live';
+  let ready=false,version='',busy=false,attempt=null,received=false;
+  const tell=t=>{status.textContent=t};
+  const updateAddress=()=>{
+    const method=$('checkoutReceive').value;
+    const show=method!=='Самовывоз в Липецке'&&method!=='Уточним позже';
+    $('checkoutAddressRow').hidden=!show;$('checkoutAddress').disabled=!show;
+  };
+  const refresh=()=>{
+    section.hidden=!cart.length;
+    if(!cart.length)return;
+    const chosen=cart.map(x=>x.receive).filter(x=>x&&x!=='Уточним позже');
+    if(!$('checkoutReceive').dataset.changed&&chosen.length&&chosen.every(x=>x===chosen[0]))$('checkoutReceive').value=chosen[0];
+    updateAddress();
+    const list=cart.flatMap(x=>x.attachments||[]);
+    $('checkoutFiles').textContent=list.length?'В заказе '+list.length+' фото · '+attachmentSize(attachmentBytes(list))+' · оригиналы без сжатия.':'Фотографии можно приложить к каждой позиции или отправить позднее в переписке.';
+    send.disabled=!ready||busy||!$('checkoutAccepted').checked;
+  };
+  $('checkoutReceive').addEventListener('change',()=>{$('checkoutReceive').dataset.changed='1';updateAddress()});
+  $('checkoutAccepted').addEventListener('change',refresh);
+  document.addEventListener('fotokot:cart-change',()=>{if(!busy){attempt=null;received=false;refresh()}});
+  form.addEventListener('input',()=>{if(!busy)attempt=null});
+  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+  const checkAPI=async()=>{
+    if(!live){tell('Демонстрационная версия: заявка не отправляется.');return}
+    try{
+      const r=await fetch('/api/orders/status',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)});
+      if(!r.ok)throw Error();
+      const j=await r.json();
+      if(j.enabled!==true||typeof j.offer_version!=='string'||!j.offer_version)throw Error();
+      ready=true;version=j.offer_version;tell('');
+    }catch{ready=false;tell('Отправка через сайт пока недоступна. Заказ можно оформить через ВКонтакте.')}
+    refresh();
+  };
+  const lock=()=>{
+    const nodes=[...dialog.querySelectorAll('button,input,select,textarea,fieldset')];
+    const prior=nodes.map(n=>[n,n.disabled]);nodes.forEach(n=>n.disabled=true);
+    const links=[...dialog.querySelectorAll('a[href]')];
+    const block=e=>{e.preventDefault();e.stopImmediatePropagation()};
+    links.forEach(n=>n.addEventListener('click',block,true));
+    return ()=>{prior.forEach(([n,disabled])=>n.disabled=disabled);links.forEach(n=>n.removeEventListener('click',block,true))};
+  };
+  dialog.addEventListener('click',e=>{if(busy&&e.target===dialog){e.stopImmediatePropagation();e.preventDefault()}},true);
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(!live||!ready||busy||received||!cart.length||!$('checkoutAccepted').checked||!form.reportValidity())return;
+    const totalFiles=cart.flatMap(x=>x.attachments||[]);
+    if(attachmentBytes(totalFiles)>uploadMaxTotal||totalFiles.some(f=>f.size>uploadMaxFile)){tell('Превышен допустимый объём фотографий.');return}
+    const data=new FormData(form);data.set('offer_accepted','true');data.set('offer_version',version);
+    if(!attempt)attempt=crypto.randomUUID();data.set('request_id',attempt);
+    const positions=cart.map((x,i)=>{
+      const {attachments=[],...item}=x;
+      attachments.forEach((f,j)=>data.append('photo_'+i+'_'+j,f,f.name));
+      return {...item,fileCount:attachments.length};
+    });
+    data.set('positions',JSON.stringify(positions));
+    busy=true;const unlock=lock();progress.hidden=false;progress.value=0;tell('Отправляем оригиналы…');
+    const req=new XMLHttpRequest();req.open('POST','/api/orders');req.timeout=600000;
+    req.upload.addEventListener('progress',ev=>{if(ev.lengthComputable){progress.value=Math.round(100*ev.loaded/ev.total);if(progress.value===100)tell('Проверяем и сохраняем заявку…')}});
+    const finish=()=>{busy=false;unlock();progress.hidden=true;refresh()};
+    const fail=message=>{finish();tell(message+' Заявка сохранена в открытой вкладке; можно повторить отправку.')};
+    req.onload=()=>{
+      let response;try{response=JSON.parse(req.responseText)}catch{}
+      if(req.status>=200&&req.status<300&&Number.isSafeInteger(response?.order_number)&&response.order_number>0){
+        received=true;finish();cart=[];lastRemoved=null;editing=-1;clearUpload();form.reset();delete $('checkoutReceive').dataset.changed;attempt=null;renderCart();
+        $('cartStatus').textContent='Заказ №'+response.order_number+' получен. Свяжемся с вами по электронной почте для согласования макета и стоимости.';
+      }else if(req.status===409){fail('Условия оферты обновились. Обновите подтверждение перед отправкой.');$('checkoutAccepted').checked=false;attempt=null;checkAPI()}
+      else if(req.status===413){fail('Фотографии превышают допустимый объём.')}
+      else if(req.status===429){fail('Слишком много запросов. Попробуйте немного позже.')}
+      else if(req.status===507){fail('На сервере временно недостаточно места.')}
+      else{fail('Не удалось подтвердить приём заявки.')}
+    };
+    req.onerror=()=>fail('Ошибка соединения.');req.ontimeout=()=>fail('Время отправки истекло.');req.onabort=()=>fail('Отправка прервана.');
+    try{req.send(data)}catch{fail('Ошибка отправки.')}
+  });
+  refresh();checkAPI();
+})();
