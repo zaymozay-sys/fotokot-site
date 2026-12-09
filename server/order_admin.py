@@ -8,6 +8,12 @@ import sys
 import zipfile
 from pathlib import Path
 
+def sha256_stream(stream):
+    digest=hashlib.sha256()
+    for block in iter(lambda: stream.read(1024*1024), b''):
+        digest.update(block)
+    return digest.hexdigest()
+
 def open_store():
     root = Path(os.environ["FOTOKOT_DATA_DIR"]).resolve(strict=True)
     if not root.is_dir() or root.stat().st_mode & 0o077:
@@ -55,7 +61,7 @@ def export_order(root, row, destination):
                 for item in payload["attachments"]:
                     file = safe_child(folder,item["stored_name"])
                     with file.open("rb") as source:
-                        digest=hashlib.file_digest(source,"sha256").hexdigest()
+                        digest=sha256_stream(source)
                     if digest!=item["sha256"] or file.stat().st_size!=item["bytes"]:
                         raise RuntimeError("Original file integrity check failed")
                     z.write(file,arcname="position-"+str(item["position"])+"/"+file.name)
