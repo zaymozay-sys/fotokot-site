@@ -1,6 +1,6 @@
 """Owner-only browser panel, served on loopback via SSH tunnel; never proxy publicly."""
 import datetime as dt
-import io
+import shutil
 import json
 import os
 import secrets
@@ -93,6 +93,7 @@ def db_open():
       offer_version TEXT NOT NULL, offer_snapshot BLOB NOT NULL, digest TEXT NOT NULL
     )""")
     db.execute("CREATE TABLE IF NOT EXISTS order_state (number INTEGER PRIMARY KEY, state TEXT NOT NULL, changed_at TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS photo_purge (number INTEGER PRIMARY KEY, phase TEXT NOT NULL, file_count INTEGER NOT NULL, started_at TEXT NOT NULL, finished_at TEXT)")
     db.commit()
     return root,db
 
@@ -126,9 +127,9 @@ def orders():
 def detail(number):
     root,db=db_open()
     try:
-        r=one(db,number); p=json.loads(r["payload"])
+        r=one(db,number); p=json.loads(r["payload"]); purge=db.execute("SELECT phase FROM photo_purge WHERE number=?",(number,)).fetchone()
     finally: db.close()
-    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><h1>Заказ №{{number}}</h1><section><h2>Клиент и доставка</h2><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><p><a class="button" href="{{url_for('download',number=number)}}">Скачать заказ и оригиналы ZIP</a></p></section>{% for item in p.get('positions',[]) %}{% set idx=loop.index %}<section><h2>{{idx}}. {{item.get('name')}}</h2><dl>{% for label,key in position_fields %}<dt>{{label}}</dt><dd>{{item.get(key) if item.get(key) is not none else '—'}}</dd>{% endfor %}</dl><h3>Оригиналы</h3><ul class="photo-list">{% for photo in p.get('attachments',[]) if photo.position==idx %}<li><a href="{{url_for('original',number=number,index=photo.stored_name)}}">{{photo.original_name}}</a> · {{'%.1f'|format(photo.bytes/1048576)}} МБ</li>{% else %}<li>Нет вложений</li>{% endfor %}</ul></section>{% endfor %}""",number=number,p=p,state=r["state"],created=r["created_at"],states=STATES,fields=[("Имя","name"),("Почта","email"),("Телефон","phone"),("Получение","receive"),("Адрес","address"),("Пожелания","comment")],position_fields=[("Размер","size"),("Количество","qty"),("Лиц / питомцев","faces"),("Упаковка","pack"),("Лента","ribbon"),("Дата готовности","date"),("Пожелания","comment"),("Композиция","modularCode")])
+    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><h1>Заказ №{{number}}</h1><section><h2>Клиент и доставка</h2><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><p><a class="button" href="{{url_for('download',number=number)}}">Скачать заказ и оригиналы ZIP</a></p>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы безвозвратно</button></form>{% endif %}</section>{% for item in p.get('positions',[]) %}{% set idx=loop.index %}<section><h2>{{idx}}. {{item.get('name')}}</h2><dl>{% for label,key in position_fields %}<dt>{{label}}</dt><dd>{{item.get(key) if item.get(key) is not none else '—'}}</dd>{% endfor %}</dl><h3>Оригиналы</h3><ul class="photo-list">{% for photo in p.get('attachments',[]) if photo.position==idx %}<li><a href="{{url_for('original',number=number,index=photo.stored_name)}}">{{photo.original_name}}</a> · {{'%.1f'|format(photo.bytes/1048576)}} МБ</li>{% else %}<li>Нет вложений</li>{% endfor %}</ul></section>{% endfor %}""",number=number,p=p,state=r["state"],purge=purge["phase"] if purge else "",created=r["created_at"],states=STATES,fields=[("Имя","name"),("Почта","email"),("Телефон","phone"),("Получение","receive"),("Адрес","address"),("Пожелания","comment")],position_fields=[("Размер","size"),("Количество","qty"),("Лиц / питомцев","faces"),("Упаковка","pack"),("Лента","ribbon"),("Дата готовности","date"),("Пожелания","comment"),("Композиция","modularCode")])
 
 @app.post("/order/<int:number>/state")
 def change_state(number):
@@ -139,6 +140,41 @@ def change_state(number):
         one(db,number)
         db.execute("INSERT INTO order_state(number,state,changed_at) VALUES(?,?,?) ON CONFLICT(number) DO UPDATE SET state=excluded.state, changed_at=excluded.changed_at",(number,state,dt.datetime.now(dt.timezone.utc).isoformat()))
         db.commit()
+    finally: db.close()
+    return redirect(url_for("detail",number=number),code=303)
+
+@app.post("/order/<int:number>/purge")
+def purge_photos(number):
+    if request.form.get("confirm")!="УДАЛИТЬ": abort(400)
+    root,db=db_open()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        row=one(db,number);p=json.loads(row["payload"])
+        existing=db.execute("SELECT phase FROM photo_purge WHERE number=?",(number,)).fetchone()
+        if existing and existing["phase"]=="done":
+            return redirect(url_for("detail",number=number),code=303)
+        if not existing and row["state"] not in ("Передан","Отменён"):
+            abort(409)
+        attachments=p.get("attachments",[])
+        if not existing and not attachments:
+            abort(409)
+        stamp=dt.datetime.now(dt.timezone.utc).isoformat()
+        db.execute("INSERT OR IGNORE INTO photo_purge(number,phase,file_count,started_at) VALUES(?,'pending',?,?)",(number,len(attachments),stamp))
+        db.commit()
+        folder=safe_child(root,row["folder"])
+        for item in attachments:
+            name=item["stored_name"]
+            path=folder/name
+            if path.is_symlink() or path.resolve().parent!=folder:
+                abort(409)
+            path.unlink(missing_ok=True)
+        p["attachments"]=[]
+        for item in p.get("positions",[]): item["fileCount"]=0
+        db.execute("PRAGMA secure_delete=ON")
+        db.execute("UPDATE orders SET payload=? WHERE number=?",(json.dumps(p,ensure_ascii=False,separators=(",",":")),number))
+        db.execute("UPDATE photo_purge SET phase='done',finished_at=? WHERE number=?",(dt.datetime.now(dt.timezone.utc).isoformat(),number))
+        db.commit()
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     finally: db.close()
     return redirect(url_for("detail",number=number),code=303)
 
@@ -161,6 +197,7 @@ def original(number,index):
     root,db=db_open()
     try:
         row=one(db,number);p=json.loads(row["payload"])
+        if db.execute("SELECT 1 FROM photo_purge WHERE number=? AND phase=\'pending\'",(number,)).fetchone(): abort(409)
     finally: db.close()
     item=next((x for x in p.get("attachments",[]) if x["stored_name"]==index),None)
     if item is None: abort(404)
@@ -172,7 +209,9 @@ def download(number):
     root,db=db_open()
     try:
         row=one(db,number);p=json.loads(row["payload"])
+        if db.execute("SELECT 1 FROM photo_purge WHERE number=? AND phase=\'pending\'",(number,)).fetchone(): abort(409)
     finally: db.close()
+    if shutil.disk_usage(root).free < sum(x["bytes"] for x in p.get("attachments",[]))+1024*1024*1024: abort(507)
     # Anonymous temporary file outside web root; response close releases it.
     stream=tempfile.TemporaryFile(dir=root)
     try:
