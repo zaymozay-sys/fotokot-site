@@ -94,7 +94,7 @@ def validate_positions(raw):
             raise ValueError("position")
         qty = item.get("qty")
         count = item.get("fileCount")
-        if type(qty) is not int or not 1 <= qty <= 20 or type(count) is not int or not 0 <= count <= 40:
+        if type(qty) is not int or not 1 <= qty <= 20 or type(count) is not int or not 0 <= count <= MAX_FILES:
             raise ValueError("quantity")
         if any(not isinstance(item.get(k), str) or not 1 <= len(item[k]) <= 160 for k in ("id","name","size")):
             raise ValueError("product")
