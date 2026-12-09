@@ -31,7 +31,7 @@ tmp = PRIVATE / "tmp"
 if tmp.is_symlink() or not tmp.is_dir() or tmp.stat().st_mode & 0o077:
     raise RuntimeError("Temporary directory must be private")
 tempfile.tempdir = str(tmp)
-site.addsitedir(str(PRIVATE / "venv" / "lib" / "python3.10" / "site-packages"))
+site.addsitedir(str(PRIVATE / "env" / "lib" / "python3.10" / "site-packages"))
 sys.path.insert(0, str(PRIVATE / "app"))
 from server.intake import app
 
