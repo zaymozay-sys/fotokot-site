@@ -39,7 +39,8 @@ def config():
         raise RuntimeError("private storage must have mode 0700")
     if not offer.is_relative_to(public) or not offer.is_file():
         raise RuntimeError("invalid offer path")
-    if not shutil.which("clamdscan"):
+    scanner = os.environ.get("FOTOKOT_SCANNER", "clamdscan")
+    if scanner not in ("clamdscan", "clamscan") or not shutil.which(scanner):
         raise RuntimeError("scanner missing")
     return root, offer
 
@@ -141,9 +142,6 @@ def save_original(upload, folder, index, remaining):
                 image.verify()
         except (OSError, Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
             raise ValueError("invalid image") from exc
-    scan = subprocess.run(["clamdscan","--no-summary","--fdpass",str(tmp)], capture_output=True, timeout=90, check=False)
-    if scan.returncode != 0:
-        raise RuntimeError("scan unavailable or unsafe file")
     filename = f"photo_{index[0]+1}_{index[1]+1}" + FORMATS[kind]
     tmp.rename(folder / filename)
     return {"original_name":original_name,"stored_name":filename,"bytes":size,"sha256":digest.hexdigest(),"position":index[0]+1}
@@ -196,6 +194,18 @@ def intake():
                 info = save_original(request.files[f"photo_{i}_{j}"],stage,(i,j),MAX_TOTAL-size)
                 size += info["bytes"]
                 payload["attachments"].append(info)
+        if payload["attachments"]:
+            scanner = os.environ.get("FOTOKOT_SCANNER", "clamdscan")
+            args = [scanner, "--no-summary"]
+            if scanner == "clamdscan":
+                args.append("--fdpass")
+            elif scanner == "clamscan":
+                args.extend(["--recursive=yes", "--max-filesize=50M", "--max-scansize=200M", "--alert-exceeds-max=yes"])
+            else:
+                raise RuntimeError("invalid scanner")
+            scan = subprocess.run(args + [str(stage)], capture_output=True, timeout=180, check=False)
+            if scan.returncode != 0:
+                raise RuntimeError("scan unavailable or unsafe file")
         canonical = json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(",",":"))
         digest = hashlib.sha256(canonical.encode()).hexdigest()
         db = connection(root)
