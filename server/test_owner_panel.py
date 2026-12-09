@@ -55,7 +55,8 @@ class OwnerPanelTest(unittest.TestCase):
         self.assertEqual(self.get("/order/1").status_code,302)
     def test_original_zip_and_purge(self):
         token=self.login()
-        self.assertEqual(self.get("/order/1/original/"+self.file.name).data,self.photo)
+        with self.get("/order/1/original/"+self.file.name) as original:
+            self.assertEqual(original.data,self.photo)
         response=self.get("/order/1/download")
         self.assertEqual(response.status_code,200)
         with zipfile.ZipFile(io.BytesIO(response.data)) as z:
