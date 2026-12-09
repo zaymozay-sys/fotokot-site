@@ -12,6 +12,7 @@
   };
   const refresh=()=>{
     section.hidden=!cart.length;
+    fields.disabled=!live||!ready||busy;
     if(!cart.length)return;
     const chosen=cart.map(x=>x.receive).filter(x=>x&&x!=='Уточним позже');
     if(!$('checkoutReceive').dataset.changed&&chosen.length&&chosen.every(x=>x===chosen[0]))$('checkoutReceive').value=chosen[0];
@@ -26,7 +27,7 @@
   form.addEventListener('input',()=>{if(!busy)attempt=null});
   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
   const checkAPI=async()=>{
-    if(!live){tell('Демонстрационная версия: заявка не отправляется.');return}
+    if(!live){tell('Демонстрационная версия: заявка не отправляется.');refresh();return}
     try{
       const r=await fetch('/api/orders/status',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)});
       if(!r.ok)throw Error();
@@ -47,7 +48,7 @@
   dialog.addEventListener('click',e=>{if(busy&&e.target===dialog){e.stopImmediatePropagation();e.preventDefault()}},true);
   form.addEventListener('submit',e=>{
     e.preventDefault();
-    if(!live||!ready||busy||received||!cart.length||!$('checkoutAccepted').checked||!form.reportValidity())return;
+    if(!live||!ready||fields.disabled||busy||received||!cart.length||!$('checkoutAccepted').checked||!form.reportValidity())return;
     const totalFiles=cart.flatMap(x=>x.attachments||[]);
     if(attachmentBytes(totalFiles)>uploadMaxTotal||totalFiles.some(f=>f.size>uploadMaxFile)){tell('Превышен допустимый объём фотографий.');return}
     const data=new FormData(form);data.set('offer_accepted','true');data.set('offer_version',version);
