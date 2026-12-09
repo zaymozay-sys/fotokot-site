@@ -1,0 +1,191 @@
+"""Owner-only browser panel, served on loopback via SSH tunnel; never proxy publicly."""
+import datetime as dt
+import io
+import json
+import os
+import secrets
+import sqlite3
+import tempfile
+import zipfile
+import hashlib
+from pathlib import Path
+from flask import Flask, abort, request, redirect, url_for, session, render_template_string, send_file
+from werkzeug.security import check_password_hash
+
+app = Flask(__name__)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_NAME="fotokot_owner", PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=2), MAX_CONTENT_LENGTH=16*1024)
+STATES=("Новый","Согласование","В производстве","Готов","Передан","Отменён")
+HOSTS={"127.0.0.1:8765","localhost:8765"}
+BASE="""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Заказы · ФотоКот</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6fa;color:#253247}header{background:#253247;color:white;padding:17px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header a{color:white}main{max-width:1080px;margin:24px auto;padding:0 16px}h1{font-size:26px}h2{font-size:20px}a{color:#285ac0;overflow-wrap:anywhere}section{background:white;border:1px solid #dce3ee;border-radius:14px;padding:20px;margin:16px 0}button,.button{display:inline-block;border:0;border-radius:8px;background:#285ac0;color:white;padding:10px 16px;font:inherit;cursor:pointer;text-decoration:none}input,select{font:inherit;max-width:100%;padding:9px;border:1px solid #bcc8da;border-radius:7px}label{display:block;margin-bottom:7px}form{margin:10px 0}.muted{color:#64748b}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}td,th{padding:12px 8px;text-align:left;border-bottom:1px solid #e5eaf2}dl{display:grid;grid-template-columns:minmax(100px,1fr) 3fr;gap:8px 12px}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.danger{color:#9a271e}.photo-list{padding-left:20px}li{overflow-wrap:anywhere}.error{color:#9a271e}@media(max-width:520px){section{padding:14px}dl{grid-template-columns:1fr;gap:3px}dd{margin-bottom:8px}}</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
+
+def settings():
+    if os.environ.get("FOTOKOT_PANEL_ENABLED")!="1":
+        abort(503)
+    key=os.environ.get("FOTOKOT_PANEL_SECRET","")
+    ph=os.environ.get("FOTOKOT_PANEL_PASSWORD_HASH","")
+    if len(key)<32 or not ph:
+        abort(503)
+    app.secret_key=key
+    root=Path(os.environ["FOTOKOT_DATA_DIR"]).resolve(strict=True)
+    public=Path(os.environ["FOTOKOT_PUBLIC_ROOT"]).resolve(strict=True)
+    if not root.is_dir() or root.stat().st_mode & 0o077 or root==public or root.is_relative_to(public) or public.is_relative_to(root):
+        abort(503)
+    return root, ph
+
+# Configure secret before session decoding, and fail closed on missing configuration.
+app.secret_key=os.environ.get("FOTOKOT_PANEL_SECRET") or secrets.token_hex(32)
+
+@app.before_request
+def guard():
+    if request.remote_addr not in ("127.0.0.1","::1") or request.host not in HOSTS or request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded"):
+        abort(403)
+    settings()
+    if request.method=="POST":
+        token=session.get("csrf","")
+        if not token or not secrets.compare_digest(token,request.form.get("csrf","")):
+            abort(403)
+    if request.endpoint not in ("login",) and not session.get("owner"):
+        return redirect(url_for("login"))
+
+@app.after_request
+def headers(response):
+    response.headers["Cache-Control"]="no-store"
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["X-Frame-Options"]="DENY"
+    response.headers["Referrer-Policy"]="no-referrer"
+    response.headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    return response
+
+def page(body,**kwargs):
+    if not session.get("csrf"):
+        session["csrf"]=secrets.token_urlsafe(32)
+    return render_template_string(BASE.replace("BODY",body),logged=bool(session.get("owner")),csrf=session["csrf"],**kwargs)
+
+@app.route("/login",methods=["GET","POST"])
+def login():
+    _, ph=settings()
+    error=""
+    if request.method=="POST":
+        password=request.form.get("password","")
+        if len(password)<=512 and check_password_hash(ph,password):
+            session.clear()
+            session["owner"]=True
+            session["csrf"]=secrets.token_urlsafe(32)
+            session.permanent=True
+            return redirect(url_for("orders"))
+        error="Неверный пароль."
+    return page("""<section><h1>Вход владельца</h1><p class="muted">Закрытая панель ФотоКота</p><form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><label for="password">Пароль</label><input id="password" type="password" name="password" required maxlength="512" autocomplete="current-password"><p class="error">{{error}}</p><button>Войти</button></form></section>""",error=error)
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+def db_open():
+    root,_=settings()
+    db=sqlite3.connect(root/"orders.sqlite3",timeout=15)
+    db.row_factory=sqlite3.Row
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("""CREATE TABLE IF NOT EXISTS orders (
+      number INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL, folder TEXT NOT NULL UNIQUE, payload TEXT NOT NULL,
+      offer_version TEXT NOT NULL, offer_snapshot BLOB NOT NULL, digest TEXT NOT NULL
+    )""")
+    db.execute("CREATE TABLE IF NOT EXISTS order_state (number INTEGER PRIMARY KEY, state TEXT NOT NULL, changed_at TEXT NOT NULL)")
+    db.commit()
+    return root,db
+
+def one(db,number):
+    row=db.execute("SELECT o.*,COALESCE(s.state,'Новый') AS state FROM orders o LEFT JOIN order_state s ON o.number=s.number WHERE o.number=?",(number,)).fetchone()
+    if row is None: abort(404)
+    return row
+
+@app.get("/")
+def orders():
+    root,db=db_open()
+    state=request.args.get("state","")
+    after=request.args.get("before",type=int)
+    conditions=[];args=[]
+    if state in STATES:
+        conditions.append("COALESCE(s.state,'Новый')=?");args.append(state)
+    if after and after>0:
+        conditions.append("o.number<?");args.append(after)
+    q="SELECT o.number,o.created_at,o.payload,COALESCE(s.state,'Новый') AS state FROM orders o LEFT JOIN order_state s ON o.number=s.number"
+    if conditions: q+=" WHERE "+" AND ".join(conditions)
+    try:
+        rows=[]
+        for r in db.execute(q+" ORDER BY o.number DESC LIMIT 51",args):
+            p=json.loads(r["payload"])
+            rows.append({"number":r["number"],"date":r["created_at"][:16].replace("T"," ")+" UTC","name":p.get("name",""),"state":r["state"],"positions":len(p.get("positions",[])),"photos":len(p.get("attachments",[]))})
+    finally: db.close()
+    next_before=rows[49]["number"] if len(rows)>50 else None
+    return page("""<h1>Заказы с сайта</h1><section><form method="get" class="row"><label for="state">Статус</label><select id="state" name="state"><option value="">Все заказы</option>{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Показать</button></form><div class="tablewrap"><table><thead><tr><th>Заказ</th><th>Дата</th><th>Клиент</th><th>Позиций / фото</th><th>Статус</th></tr></thead><tbody>{% for r in rows %}<tr><td><a href="{{url_for('detail',number=r.number)}}">Заказ №{{r.number}}</a></td><td>{{r.date}}</td><td>{{r.name}}</td><td>{{r.positions}} / {{r.photos}}</td><td>{{r.state}}</td></tr>{% else %}<tr><td colspan="5">Заказов пока нет.</td></tr>{% endfor %}</tbody></table></div>{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before)}}">Более ранние заказы →</a></p>{% endif %}</section>""",rows=rows[:50],states=STATES,state=state,next_before=next_before)
+
+@app.get("/order/<int:number>")
+def detail(number):
+    root,db=db_open()
+    try:
+        r=one(db,number); p=json.loads(r["payload"])
+    finally: db.close()
+    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><h1>Заказ №{{number}}</h1><section><h2>Клиент и доставка</h2><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><p><a class="button" href="{{url_for('download',number=number)}}">Скачать заказ и оригиналы ZIP</a></p></section>{% for item in p.get('positions',[]) %}{% set idx=loop.index %}<section><h2>{{idx}}. {{item.get('name')}}</h2><dl>{% for label,key in position_fields %}<dt>{{label}}</dt><dd>{{item.get(key) if item.get(key) is not none else '—'}}</dd>{% endfor %}</dl><h3>Оригиналы</h3><ul class="photo-list">{% for photo in p.get('attachments',[]) if photo.position==idx %}<li><a href="{{url_for('original',number=number,index=photo.stored_name)}}">{{photo.original_name}}</a> · {{'%.1f'|format(photo.bytes/1048576)}} МБ</li>{% else %}<li>Нет вложений</li>{% endfor %}</ul></section>{% endfor %}""",number=number,p=p,state=r["state"],created=r["created_at"],states=STATES,fields=[("Имя","name"),("Почта","email"),("Телефон","phone"),("Получение","receive"),("Адрес","address"),("Пожелания","comment")],position_fields=[("Размер","size"),("Количество","qty"),("Лиц / питомцев","faces"),("Упаковка","pack"),("Лента","ribbon"),("Дата готовности","date"),("Пожелания","comment"),("Композиция","modularCode")])
+
+@app.post("/order/<int:number>/state")
+def change_state(number):
+    state=request.form.get("state")
+    if state not in STATES: abort(400)
+    _,db=db_open()
+    try:
+        one(db,number)
+        db.execute("INSERT INTO order_state(number,state,changed_at) VALUES(?,?,?) ON CONFLICT(number) DO UPDATE SET state=excluded.state, changed_at=excluded.changed_at",(number,state,dt.datetime.now(dt.timezone.utc).isoformat()))
+        db.commit()
+    finally: db.close()
+    return redirect(url_for("detail",number=number),code=303)
+
+def safe_child(root,name):
+    path=root/name
+    if path.is_symlink() or path.resolve().parent!=root or not path.exists(): abort(404)
+    return path
+
+def verified(root,row,item):
+    folder=safe_child(root,row["folder"])
+    file=safe_child(folder,item["stored_name"])
+    if not file.is_file(): abort(404)
+    with file.open("rb") as stream:
+        if hashlib.file_digest(stream,"sha256").hexdigest()!=item["sha256"] or file.stat().st_size!=item["bytes"]:
+            abort(409)
+    return file
+
+@app.get("/order/<int:number>/original/<index>")
+def original(number,index):
+    root,db=db_open()
+    try:
+        row=one(db,number);p=json.loads(row["payload"])
+    finally: db.close()
+    item=next((x for x in p.get("attachments",[]) if x["stored_name"]==index),None)
+    if item is None: abort(404)
+    file=verified(root,row,item)
+    return send_file(file,as_attachment=True,download_name=item["original_name"],mimetype="application/octet-stream",conditional=False)
+
+@app.get("/order/<int:number>/download")
+def download(number):
+    root,db=db_open()
+    try:
+        row=one(db,number);p=json.loads(row["payload"])
+    finally: db.close()
+    # Anonymous temporary file outside web root; response close releases it.
+    stream=tempfile.TemporaryFile(dir=root)
+    try:
+        with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_STORED) as z:
+            z.writestr("order.json",json.dumps({"order_number":number,"created_at":row["created_at"],**p},ensure_ascii=False,indent=2))
+            z.writestr("accepted-offer.html",row["offer_snapshot"])
+            for item in p.get("attachments",[]):
+                file=verified(root,row,item)
+                z.write(file,"position-"+str(item["position"])+"/"+file.name)
+        stream.seek(0)
+        response=send_file(stream,as_attachment=True,download_name=f"order-{number}.zip",mimetype="application/zip",conditional=False)
+        response.call_on_close(stream.close)
+        return response
+    except BaseException:
+        stream.close()
+        raise
