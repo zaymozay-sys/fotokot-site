@@ -21,7 +21,7 @@ class IntakeTest(unittest.TestCase):
         self.public=base/"public";self.public.mkdir()
         self.offer=self.public/"offer.html";self.offer.write_text("Synthetic offer v1",encoding="utf-8")
         self.version=hashlib.sha256(self.offer.read_bytes()).hexdigest()
-        self.env=patch.dict(os.environ,{"FOTOKOT_INTAKE_ENABLED":"1","FOTOKOT_DATA_DIR":str(self.root),"FOTOKOT_PUBLIC_ROOT":str(self.public),"FOTOKOT_OFFER_FILE":str(self.offer),"FOTOKOT_ORIGIN":"https://fotokotprint.ru"})
+        self.env=patch.dict(os.environ,{"FOTOKOT_INTAKE_ENABLED":"1","FOTOKOT_DATA_DIR":str(self.root),"FOTOKOT_PUBLIC_ROOT":str(self.public),"FOTOKOT_OFFER_FILE":str(self.offer),"FOTOKOT_ORIGIN":"https://fotokotprint.ru","FOTOKOT_SCANNER":"clamdscan"})
         self.env.start();self.addCleanup(self.env.stop);self.addCleanup(self.tmp.cleanup)
         self.which=patch.object(intake.shutil,"which",return_value="/synthetic/clamdscan");self.which.start();self.addCleanup(self.which.stop)
         self.scanner=patch.object(intake.subprocess,"run",return_value=SimpleNamespace(returncode=0));self.scan=self.scanner.start();self.addCleanup(self.scanner.stop)
@@ -83,6 +83,21 @@ class IntakeTest(unittest.TestCase):
         self.scan.return_value=SimpleNamespace(returncode=1)
         self.assertEqual(self.post(self.request_data()).status_code,503)
         self.assertFalse(any(self.root.glob(".incoming-*")))
+    def test_optional_scanner_and_formats(self):
+        for kind, ext in (("JPEG","jpeg"),("PNG","png"),("HEIF","heic"),("WEBP","webp"),("TIFF","tiff"),("BMP","bmp"),("GIF","gif"),("AVIF","avif")):
+            out=io.BytesIO()
+            Image.new("RGB",(16,16),(12,34,56)).save(out,format=kind)
+            original=out.getvalue()
+            data=self.request_data()
+            data["photo_0_0"]=(io.BytesIO(original),"fixture."+ext)
+            with patch.dict(os.environ,{"FOTOKOT_SCANNER":"none"}):
+                response=self.post(data)
+            self.assertEqual(response.status_code,201,(kind,response.get_json()))
+            row=self.records()[-1]
+            item=json.loads(row["payload"])["attachments"][0]
+            self.assertEqual((self.root/row["folder"]/item["stored_name"]).read_bytes(),original)
+        self.scan.assert_not_called()
+
     def test_status_version(self):
         r=self.client.get("/api/orders/status")
         self.assertEqual(r.get_json()["offer_version"],self.version)
