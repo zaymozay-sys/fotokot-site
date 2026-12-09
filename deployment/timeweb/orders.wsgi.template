@@ -1,0 +1,64 @@
+"""Timeweb mod_wsgi entrypoint template. Install as public_html/fotokot-orders.wsgi.
+Private code, configuration, virtualenv and data live outside public_html.
+"""
+import fcntl
+import json
+import os
+import site
+import sys
+import tempfile
+from pathlib import Path
+
+# Set this to the absolute private installation directory when deploying.
+PRIVATE = Path.home() / "fotokot-private"
+PUBLIC = Path(__file__).resolve().parent
+if PRIVATE.is_symlink() or not PRIVATE.is_dir() or PRIVATE.stat().st_mode & 0o077:
+    raise RuntimeError("Invalid private app directory")
+PRIVATE = PRIVATE.resolve()
+if PRIVATE == PUBLIC or PRIVATE.is_relative_to(PUBLIC) or PUBLIC.is_relative_to(PRIVATE):
+    raise RuntimeError("App must be outside web root")
+config_file = PRIVATE / "config.json"
+if config_file.is_symlink() or config_file.stat().st_mode & 0o077:
+    raise RuntimeError("Configuration must be private")
+config = json.loads(config_file.read_text(encoding="utf-8"))
+os.environ["FOTOKOT_INTAKE_ENABLED"] = "1" if config.get("intake_enabled") is True else "0"
+os.environ["FOTOKOT_DATA_DIR"] = str(PRIVATE / "data")
+os.environ["FOTOKOT_PUBLIC_ROOT"] = str(PUBLIC)
+os.environ["FOTOKOT_OFFER_FILE"] = str(PUBLIC / "offer.html")
+os.environ["FOTOKOT_ORIGIN"] = "https://fotokotprint.ru"
+tmp = PRIVATE / "tmp"
+if tmp.is_symlink() or not tmp.is_dir() or tmp.stat().st_mode & 0o077:
+    raise RuntimeError("Temporary directory must be private")
+tempfile.tempdir = str(tmp)
+site.addsitedir(str(PRIVATE / "venv" / "lib" / "python3.10" / "site-packages"))
+sys.path.insert(0, str(PRIVATE / "app"))
+from server.intake import app
+
+def reply(start_response,status,body):
+    payload=json.dumps(body,ensure_ascii=False).encode()
+    start_response(status,[("Content-Type","application/json; charset=utf-8"),("Content-Length",str(len(payload))),("Cache-Control","no-store")])
+    return [payload]
+
+def application(environ,start_response):
+    path=environ.get("PATH_INFO","")
+    method=environ.get("REQUEST_METHOD","")
+    if path == "/api/orders/status" and method == "GET":
+        return app(environ,start_response)
+    if path != "/api/orders" or method != "POST":
+        return reply(start_response,"404 Not Found",{"error":"Not found"})
+    if os.environ["FOTOKOT_INTAKE_ENABLED"] != "1":
+        return reply(start_response,"503 Service Unavailable",{"error":"Приём заявок отключён"})
+    # Only one multipart upload at a time across shared-hosting workers.
+    # Acquire before Flask reads multipart input.
+    with (PRIVATE / "intake.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            return reply(start_response,"429 Too Many Requests",{"error":"Повторите отправку немного позже"})
+        result=app(environ,start_response)
+        # Intake uses ordinary buffered JSON responses, never streamed uploads.
+        try:
+            return list(result)
+        finally:
+            if hasattr(result,"close"):
+                result.close()
