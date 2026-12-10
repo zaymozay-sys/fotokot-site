@@ -1,0 +1,4 @@
+Flask>=3.1,<4
+Pillow>=11.3,<13
+Gunicorn>=23,<24
+pillow-heif>=1.0,<1.9

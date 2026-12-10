@@ -13,7 +13,7 @@ const run = expression => vm.runInContext(expression, context);
 const data = JSON.parse(run('JSON.stringify({products,assets,modularRows})'));
 
 test('HTML loads components in dependency order; scripts parse', () => {
-  assert.deepEqual(scripts, ['js/catalog-data.js','js/pricing.js','js/storefront.js','js/hero.js','js/page-features.js','js/interactions.js']);
+  assert.deepEqual(scripts, ['js/catalog-data.js','js/pricing.js','js/storefront.js','js/hero.js','js/page-features.js','js/interactions.js','js/checkout.js']);
   for (const name of scripts) new vm.Script(read(name), {filename:name});
   assert.ok(fs.existsSync(path.join(root,'site.css')));
   assert.equal((html.match(/<style\b/g)||[]).length,0);
@@ -97,7 +97,7 @@ test('SEO pages are generated from the current catalogue and remain noindex', ()
   assert.equal((read('sitemap.xml').match(/<loc>/g)||[]).length,pages.length+1);
 });
 
-test('prelaunch mode remains demo and feedback is explicit',()=>{assert.match(html,/<html lang="ru" data-site-mode="demo">/);assert.match(html,/id="feedbackCard"/);assert.doesNotMatch(html,/<form\b|<iframe\b|<script\b[^>]*\bsrc=["\'](?:https?:)?\/\//i);assert.match(html,/id="clearLocalCart"/);assert.match(read('js/page-features.js'),/siteMode==="demo"/);assert.match(read('js/storefront.js'),/localStorage.removeItem\('fotokot-cart-v2'\)/)});
+test('prelaunch mode remains demo and feedback is explicit',()=>{assert.match(html,/<html lang="ru" data-site-mode="demo">/);assert.match(html,/id="feedbackCard"/);assert.doesNotMatch(html,/<iframe\b|<script\b[^>]*\bsrc=["\'](?:https?:)?\/\//i);assert.equal((html.match(/<form\b/g)||[]).length,1);assert.match(html,/<form id="checkoutForm" method="post" action="\/api\/orders"><fieldset id="checkoutFields" disabled>/);assert.match(read('js/checkout.js'),/fields.disabled=!live\|\|!ready\|\|busy/);assert.match(read('js/checkout.js'),/if\(!live\|\|!ready\|\|fields.disabled/);assert.match(html,/id="clearLocalCart"/);assert.match(read('js/page-features.js'),/siteMode==="demo"/);assert.match(read('js/storefront.js'),/localStorage.removeItem\('fotokot-cart-v2'\)/)});
 
 
 test('production domain metadata and demo crawl policy agree', () => {
@@ -117,7 +117,7 @@ test('cart drafts restore current prices, not stored prices or personal files',(
   assert.equal(result[0].base,2550);assert.equal(result[0].packCost,290);assert.equal(result[0].ribbon,'Синяя');assert.equal(result[0].date,'');
   assert.equal(result[1].base,3950);assert.equal(result[2].base,3990);assert.equal(result[2].pack,false);assert.equal(result[3].base,null);assert.equal(result[3].packCost,290);assert.equal(result[3].date,'2028-02-29');
   const draft=JSON.parse(run('JSON.stringify(cartDraft('+JSON.stringify(saved)+'))'));
-  for(const row of draft) for(const key of ['comment','files','fileCount','base','packCost','name']) assert.ok(!(key in row),key+' should not persist');
+  for(const row of draft) for(const key of ['comment','files','attachments','fileCount','base','packCost','name']) assert.ok(!(key in row),key+' should not persist');
   const again=JSON.parse(run('JSON.stringify(restoreCart('+JSON.stringify(draft)+'))'));
   assert.deepEqual(again,result);
 });
