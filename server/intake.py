@@ -222,8 +222,16 @@ def intake():
         stamp = dt.datetime.now(dt.timezone.utc).isoformat()
         cursor = db.execute("INSERT INTO orders(request_id,created_at,folder,payload,offer_version,offer_snapshot,digest) VALUES(?,?,?,?,?,?,?)",(token,stamp,folder,canonical,version,snapshot,digest))
         number = cursor.lastrowid
-        final = root / folder
-        stage.rename(final)
+        folder = f"order-{number:08d}-{folder}"
+        db.execute("UPDATE orders SET folder=? WHERE number=?", (folder, number))
+        summary = {"order_number": number, "created_at": stamp, **payload}
+        with (stage / "order.json").open("x", encoding="utf-8") as stream:
+            json.dump(summary, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        target = root / folder
+        stage.rename(target)
+        final = target
         stage = None
         db.commit()
         committed = True
