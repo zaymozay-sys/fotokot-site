@@ -121,13 +121,17 @@ def orders():
     q="SELECT o.number,o.created_at,o.payload,COALESCE(s.state,'Новый') AS state FROM orders o LEFT JOIN order_state s ON o.number=s.number"
     if conditions: q+=" WHERE "+" AND ".join(conditions)
     try:
+        new_count = db.execute(
+            "SELECT COUNT(*) FROM orders o LEFT JOIN order_state s ON o.number=s.number "
+            "WHERE COALESCE(s.state, 'Новый') = 'Новый'"
+        ).fetchone()[0]
         rows=[]
         for r in db.execute(q+" ORDER BY o.number DESC LIMIT 51",args):
             p=json.loads(r["payload"])
             rows.append({"number":r["number"],"date":r["created_at"][:16].replace("T"," ")+" UTC","name":p.get("name",""),"state":r["state"],"positions":len(p.get("positions",[])),"photos":len(p.get("attachments",[]))})
     finally: db.close()
     next_before=rows[49]["number"] if len(rows)>50 else None
-    return page("""<h1>Заказы с сайта</h1><section><form method="get" class="row"><label for="state">Статус</label><select id="state" name="state"><option value="">Все заказы</option>{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Показать</button></form><div class="tablewrap"><table><thead><tr><th>Заказ</th><th>Дата</th><th>Клиент</th><th>Позиций / фото</th><th>Статус</th></tr></thead><tbody>{% for r in rows %}<tr><td><a href="{{url_for('detail',number=r.number)}}">Заказ №{{r.number}}</a></td><td>{{r.date}}</td><td>{{r.name}}</td><td>{{r.positions}} / {{r.photos}}</td><td>{{r.state}}</td></tr>{% else %}<tr><td colspan="5">Заказов пока нет.</td></tr>{% endfor %}</tbody></table></div>{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before)}}">Более ранние заказы →</a></p>{% endif %}</section>""",rows=rows[:50],states=STATES,state=state,next_before=next_before)
+    return page("""<h1>Заказы с сайта</h1><p><a class="button" href="{{url_for('orders',state='Новый')}}">Новые заказы: {{new_count}}</a>{% if state %} · <a href="{{url_for('orders')}}">Все заказы</a>{% endif %}</p><section><form method="get" class="row"><label for="state">Статус</label><select id="state" name="state"><option value="">Все заказы</option>{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Показать</button></form><div class="tablewrap"><table><thead><tr><th>Заказ</th><th>Дата</th><th>Клиент</th><th>Позиций / фото</th><th>Статус</th></tr></thead><tbody>{% for r in rows %}<tr><td><a href="{{url_for('detail',number=r.number)}}">Заказ №{{r.number}}</a></td><td>{{r.date}}</td><td>{{r.name}}</td><td>{{r.positions}} / {{r.photos}}</td><td>{{r.state}}</td></tr>{% else %}<tr><td colspan="5">Заказов пока нет.</td></tr>{% endfor %}</tbody></table></div>{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before)}}">Более ранние заказы →</a></p>{% endif %}</section>""",rows=rows[:50],states=STATES,state=state,next_before=next_before,new_count=new_count)
 
 @app.get("/order/<int:number>")
 def detail(number):
