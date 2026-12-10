@@ -29,7 +29,7 @@ def table_exists(db,name):
     return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone() is not None
 
 def safe_folder(root,name):
-    if not re.fullmatch(r"[a-f0-9]{32}",name):
+    if not re.fullmatch(r"(?:order-[0-9]{8,}-)?[a-f0-9]{32}",name):
         raise RuntimeError("Invalid order folder")
     folder=root/name
     if folder.is_symlink() or folder.resolve().parent!=root:
