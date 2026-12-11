@@ -27,7 +27,7 @@
   form.addEventListener('input',()=>{if(!busy)attempt=null});
   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
   const checkAPI=async()=>{
-    if(!live){tell('Демонстрационная версия: заявка не отправляется.');refresh();return}
+    if(!live){tell('Заказ можно оформить через ВКонтакте.');refresh();return}
     try{
       const r=await fetch('/api/orders/status',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)});
       if(!r.ok)throw Error();
