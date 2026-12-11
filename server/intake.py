@@ -186,7 +186,7 @@ def intake():
         expected = {f"photo_{i}_{j}" for i,p in enumerate(positions) for j in range(p["fileCount"])}
         if set(request.files) != expected or any(len(request.files.getlist(k)) != 1 for k in expected):
             raise ValueError("attachments")
-        payload = {"name":name,"email":email,"phone":field("phone",40),"receive":receive,
+        payload = {"name":name,"email":email,"phone":field("phone", 40, required=True),"receive":receive,
                    "address":address,"comment":field("comment",3000),"positions":positions,
                    "offer_accepted":True,"offer_version":version,"attachments":[]}
         stage = Path(tempfile.mkdtemp(prefix=".incoming-",dir=root))
