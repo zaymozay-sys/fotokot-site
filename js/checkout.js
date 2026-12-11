@@ -51,6 +51,12 @@
     if(!live||!ready||fields.disabled||busy||received||!cart.length||!$('checkoutAccepted').checked||!form.reportValidity())return;
     const totalFiles=cart.flatMap(x=>x.attachments||[]);
     if(attachmentBytes(totalFiles)>uploadMaxTotal||totalFiles.some(f=>f.size>uploadMaxFile)){tell('Превышен допустимый объём фотографий.');return}
+    const phone=$('checkoutPhone');
+    if(!phone.value.trim()){
+      phone.value='';
+      phone.reportValidity();
+      return;
+    }
     const data=new FormData(form);data.set('offer_accepted','true');data.set('offer_version',version);
     if(!attempt)attempt=crypto.randomUUID();data.set('request_id',attempt);
     busy=true;
@@ -83,7 +89,8 @@
       let response;try{response=JSON.parse(req.responseText)}catch{}
       if(req.status>=200&&req.status<300&&Number.isSafeInteger(response?.order_number)&&response.order_number>0){
         received=true;finish();cart=[];lastRemoved=null;editing=-1;clearUpload();form.reset();delete $('checkoutReceive').dataset.changed;attempt=null;renderCart();
-        $('cartStatus').textContent='Заказ №'+response.order_number+' получен. Свяжемся с вами по электронной почте для согласования макета и стоимости.';
+        close(dialog);
+        open($('orderAcceptedDialog'));
       }else if(req.status===409){fail('Условия оферты обновились. Обновите подтверждение перед отправкой.');$('checkoutAccepted').checked=false;attempt=null;checkAPI()}
       else if(req.status===413){fail('Фотографии превышают допустимый объём.')}
       else if(req.status===429){fail('Слишком много запросов. Попробуйте немного позже.')}
