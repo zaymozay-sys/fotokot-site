@@ -8,16 +8,22 @@ import sqlite3
 import tempfile
 import zipfile
 import hashlib
+import io
+from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 from pathlib import Path
 from flask import Flask, abort, request, redirect, url_for, session, render_template_string, send_file
 from werkzeug.security import check_password_hash
+
+register_heif_opener(thumbnails=False)
+Image.MAX_IMAGE_PIXELS = 100_000_000
 
 app = Flask(__name__)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_NAME="fotokot_owner", PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=2), MAX_CONTENT_LENGTH=16*1024)
 STATES=("Новый","Согласование","В производстве","Готов","Передан","Отменён")
 HOSTS={"127.0.0.1:8765","localhost:8765"}
 BASE="""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Заказы · ФотоКот</title><style>
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6fa;color:#253247}header{background:#253247;color:white;padding:17px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header a{color:white}main{max-width:1080px;margin:24px auto;padding:0 16px}h1{font-size:26px}h2{font-size:20px}a{color:#285ac0;overflow-wrap:anywhere}section{background:white;border:1px solid #dce3ee;border-radius:14px;padding:20px;margin:16px 0}button,.button{display:inline-block;border:0;border-radius:8px;background:#285ac0;color:white;padding:10px 16px;font:inherit;cursor:pointer;text-decoration:none}input,select{font:inherit;max-width:100%;padding:9px;border:1px solid #bcc8da;border-radius:7px}label{display:block;margin-bottom:7px}form{margin:10px 0}.muted{color:#64748b}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}td,th{padding:12px 8px;text-align:left;border-bottom:1px solid #e5eaf2}dl{display:grid;grid-template-columns:minmax(100px,1fr) 3fr;gap:8px 12px}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.danger{color:#9a271e}.photo-list{padding-left:20px}li{overflow-wrap:anywhere}.error{color:#9a271e}@media(max-width:520px){section{padding:14px}dl{grid-template-columns:1fr;gap:3px}dd{margin-bottom:8px}}</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6fa;color:#253247}header{background:#253247;color:white;padding:17px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header a{color:white}main{max-width:1080px;margin:24px auto;padding:0 16px}h1{font-size:26px}h2{font-size:20px}a{color:#285ac0;overflow-wrap:anywhere}section{background:white;border:1px solid #dce3ee;border-radius:14px;padding:20px;margin:16px 0}button,.button{display:inline-block;border:0;border-radius:8px;background:#285ac0;color:white;padding:10px 16px;font:inherit;cursor:pointer;text-decoration:none}input,select{font:inherit;max-width:100%;padding:9px;border:1px solid #bcc8da;border-radius:7px}label{display:block;margin-bottom:7px}form{margin:10px 0}.muted{color:#64748b}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}td,th{padding:12px 8px;text-align:left;border-bottom:1px solid #e5eaf2}dl{display:grid;grid-template-columns:minmax(100px,1fr) 3fr;gap:8px 12px}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.danger{color:#9a271e}.photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}.photo-card{min-width:0;background:#f4f6fa;border-radius:10px;padding:12px}.photo-card img{width:100%;height:160px;object-fit:contain;display:block;margin-bottom:8px}.photo-card strong{display:block;overflow-wrap:anywhere}li{overflow-wrap:anywhere}.error{color:#9a271e}@media(max-width:520px){section{padding:14px}dl{grid-template-columns:1fr;gap:3px}dd{margin-bottom:8px}}</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
 
 def sha256_stream(stream):
     digest=hashlib.sha256()
@@ -60,7 +66,7 @@ def headers(response):
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["X-Frame-Options"]="DENY"
     response.headers["Referrer-Policy"]="no-referrer"
-    response.headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    response.headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     return response
 
 def page(body,**kwargs):
@@ -135,7 +141,49 @@ def detail(number):
     try:
         r=one(db,number); p=json.loads(r["payload"]); purge=db.execute("SELECT phase FROM photo_purge WHERE number=?",(number,)).fetchone()
     finally: db.close()
-    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><h1>Заказ №{{number}}</h1><section><h2>Клиент и доставка</h2><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><p><a class="button" href="{{url_for('download',number=number)}}">Скачать заказ и оригиналы ZIP</a></p>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы с сервера</button></form>{% endif %}</section>{% for item in p.get('positions',[]) %}{% set idx=loop.index %}<section><h2>{{idx}}. {{item.get('name')}}</h2><dl>{% for label,key in position_fields %}<dt>{{label}}</dt><dd>{{item.get(key) if item.get(key) is not none else '—'}}</dd>{% endfor %}</dl><h3>Оригиналы</h3><ul class="photo-list">{% for photo in p.get('attachments',[]) if photo.position==idx %}<li><a href="{{url_for('original',number=number,index=photo.stored_name)}}">{{photo.original_name}}</a> · {{'%.1f'|format(photo.bytes/1048576)}} МБ</li>{% else %}<li>Нет вложений</li>{% endfor %}</ul></section>{% endfor %}""",number=number,p=p,state=r["state"],purge=purge["phase"] if purge else "",created=r["created_at"],states=STATES,fields=[("Имя","name"),("Почта","email"),("Телефон","phone"),("Получение","receive"),("Адрес","address"),("Пожелания","comment")],position_fields=[("Размер","size"),("Количество","qty"),("Лиц / питомцев","faces"),("Упаковка","pack"),("Лента","ribbon"),("Дата готовности","date"),("Пожелания","comment"),("Композиция","modularCode")])
+    photo_sizes = {}
+    if not purge:
+        folder = safe_child(root, r["folder"])
+        for photo in p.get("attachments", []):
+            filename = photo["stored_name"]
+            file = safe_child(folder, filename)
+            try:
+                with Image.open(file) as image:
+                    width, height = image.size
+                    if width * height <= Image.MAX_IMAGE_PIXELS:
+                        photo_sizes[filename] = (width, height)
+            except (OSError, ValueError, Image.DecompressionBombError):
+                continue
+    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><h1>Заказ №{{number}}</h1><section><h2>Клиент и доставка</h2><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><p><a class="button" href="{{url_for('download',number=number)}}">Скачать заказ и оригиналы ZIP</a></p>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы с сервера</button></form>{% endif %}</section>
+{% for item in p.get('positions',[]) %}
+{% set idx=loop.index %}
+<section>
+<h2>{{idx}}. {{item.get('name')}}</h2>
+<dl>
+{% for label,key in position_fields %}
+<dt>{{label}}</dt><dd>{{item.get(key) if item.get(key) not in (none, '') else '—'}}</dd>
+{% endfor %}
+<dt>Упаковка</dt><dd>{{'Да' if item.get('pack') else 'Нет'}}</dd>
+{% if item.get('pack') and item.get('ribbon') %}<dt>Лента</dt><dd>{{item.ribbon}}</dd>{% endif %}
+{% if item.get('modules') %}<dt>Модули (В × Ш, см)</dt><dd>{% for module in item.modules %}{{module|join(' × ')}}{{', ' if not loop.last else ''}}{% endfor %}</dd>{% endif %}
+</dl>
+<h3>Оригиналы</h3>
+<div class="photo-grid">
+{% for photo in p.get('attachments',[]) if photo.position==idx %}
+<article class="photo-card">
+{% set dimensions=photo_sizes.get(photo.stored_name) %}
+{% if dimensions %}<img loading="lazy" decoding="async" src="{{url_for('preview',number=number,index=photo.stored_name)}}" alt="Превью фотографии">{% endif %}
+<strong>{{photo.original_name}}</strong>
+<div>{{'%.2f'|format(photo.bytes/1048576)}} МБ · {{photo.bytes}} байт{% if dimensions %} · {{dimensions[0]}} × {{dimensions[1]}} px{% endif %}</div>
+{% if not dimensions %}<p class="muted">Превью недоступно</p>{% endif %}
+<a href="{{url_for('original',number=number,index=photo.stored_name)}}">Скачать оригинал</a>
+</article>
+{% else %}<p class="muted">Нет вложений</p>{% endfor %}
+</div></section>
+{% endfor %}""",number=number,p=p,state=r["state"],purge=purge["phase"] if purge else "",
+                created=r["created_at"],states=STATES,photo_sizes=photo_sizes,
+                fields=[("Имя","name"),("Почта","email"),("Телефон","phone"),("Получение","receive"),("Адрес","address"),("Пожелания","comment")],
+                position_fields=[("Размер","size"),("Количество","qty"),("Лиц / питомцев","faces"),("Получение позиции","receive"),("Желаемая дата","date"),("Пожелания к позиции","comment"),("Композиция","modularCode")])
 
 @app.post("/order/<int:number>/state")
 def change_state(number):
@@ -209,6 +257,32 @@ def original(number,index):
     if item is None: abort(404)
     file=verified(root,row,item)
     return send_file(file,as_attachment=True,download_name=item["original_name"],mimetype="application/octet-stream",conditional=False)
+
+@app.get("/order/<int:number>/preview/<index>")
+def preview(number, index):
+    root, db = db_open()
+    try:
+        row = one(db, number)
+        if db.execute("SELECT 1 FROM photo_purge WHERE number=?",(number,)).fetchone():
+            abort(404)
+        item = next((photo for photo in json.loads(row["payload"]).get("attachments", [])
+                     if photo["stored_name"] == index), None)
+    finally:
+        db.close()
+    if item is None:
+        abort(404)
+    file = verified(root, row, item)
+    output = io.BytesIO()
+    try:
+        with Image.open(file) as image:
+            if image.width * image.height > Image.MAX_IMAGE_PIXELS:
+                abort(404)
+            image.thumbnail((640, 640))
+            ImageOps.exif_transpose(image).convert("RGB").save(output, "JPEG", quality=82)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        abort(404)
+    output.seek(0)
+    return send_file(output, mimetype="image/jpeg", conditional=False)
 
 @app.get("/order/<int:number>/download")
 def download(number):
