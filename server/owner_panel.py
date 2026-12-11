@@ -23,7 +23,26 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict"
 STATES=("Новый","Согласование","В производстве","Готов","Передан","Отменён")
 HOSTS={"127.0.0.1:8765","localhost:8765"}
 BASE="""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Заказы · ФотоКот</title><style>
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6fa;color:#253247}header{background:#253247;color:white;padding:17px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header a{color:white}main{max-width:1080px;margin:24px auto;padding:0 16px}h1{font-size:26px}h2{font-size:20px}a{color:#285ac0;overflow-wrap:anywhere}section{background:white;border:1px solid #dce3ee;border-radius:14px;padding:20px;margin:16px 0}button,.button{display:inline-block;border:0;border-radius:8px;background:#285ac0;color:white;padding:10px 16px;font:inherit;cursor:pointer;text-decoration:none}input,select{font:inherit;max-width:100%;padding:9px;border:1px solid #bcc8da;border-radius:7px}label{display:block;margin-bottom:7px}form{margin:10px 0}.muted{color:#64748b}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}td,th{padding:12px 8px;text-align:left;border-bottom:1px solid #e5eaf2}dl{display:grid;grid-template-columns:minmax(100px,1fr) 3fr;gap:8px 12px}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.danger{color:#9a271e}.photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}.photo-card{min-width:0;background:#f4f6fa;border-radius:10px;padding:12px}.photo-card img{width:100%;height:160px;object-fit:contain;display:block;margin-bottom:8px}.photo-card strong{display:block;overflow-wrap:anywhere}li{overflow-wrap:anywhere}.error{color:#9a271e}@media(max-width:520px){section{padding:14px}dl{grid-template-columns:1fr;gap:3px}dd{margin-bottom:8px}}</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6fa;color:#253247}header{background:#253247;color:white;padding:17px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header a{color:white}main{max-width:1080px;margin:24px auto;padding:0 16px}h1{font-size:26px}h2{font-size:20px}a{color:#285ac0;overflow-wrap:anywhere}section{background:white;border:1px solid #dce3ee;border-radius:14px;padding:20px;margin:16px 0}button,.button{display:inline-block;border:0;border-radius:8px;background:#285ac0;color:white;padding:10px 16px;font:inherit;cursor:pointer;text-decoration:none}input,select{font:inherit;max-width:100%;padding:9px;border:1px solid #bcc8da;border-radius:7px}label{display:block;margin-bottom:7px}form{margin:10px 0}.muted{color:#64748b}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}td,th{padding:12px 8px;text-align:left;border-bottom:1px solid #e5eaf2}dl{display:grid;grid-template-columns:minmax(100px,1fr) 3fr;gap:8px 12px}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.danger{color:#9a271e}.photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}.photo-card{min-width:0;background:#f4f6fa;border-radius:10px;padding:12px}.photo-card img{width:100%;height:160px;object-fit:contain;display:block;margin-bottom:8px}.photo-card strong{display:block;overflow-wrap:anywhere}li{overflow-wrap:anywhere}.error{color:#9a271e}@media(max-width:520px){section{padding:14px}dl{grid-template-columns:1fr;gap:3px}dd{margin-bottom:8px}}
+:root{color-scheme:light;--ink:#172740;--muted:#52647c;--line:#dde5ef;--blue:#2456b8}
+body{background:#f2f5fa;color:var(--ink)}
+header{background:#14263f;padding:12px max(16px,calc((100vw - 1060px)/2));gap:16px}
+header strong{font-size:17px}header form{margin:0}header button{background:#294260;padding:7px 13px}
+main{max-width:1092px;margin:26px auto 48px}
+h1{font-size:clamp(25px,4vw,36px);line-height:1.15;margin:0}h2{margin-top:0}
+section{padding:22px;border-color:var(--line);box-shadow:0 2px 6px #18284008}
+a,button,input,select{outline-offset:3px}
+.page-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:15px 0}
+.order-filter{margin:0 0 16px}.order-filter label{margin:0;font-weight:600}
+.orders-list{min-width:0}.orders-list td{padding:13px 10px}.orders-list th{font-size:13px;color:var(--muted)}
+.order-number{font-weight:750;text-decoration:none}.order-number:hover{text-decoration:underline}
+.badge{display:inline-block;padding:4px 11px;border-radius:20px;background:#e8eef6;color:#354963;font-weight:650;font-size:13px;white-space:nowrap}
+.badge[data-state="Новый"]{background:#e8efff;color:#214eaa}.badge[data-state="В производстве"]{background:#fff0d4;color:#785209}
+.badge[data-state="Готов"],.badge[data-state="Передан"]{background:#e1f4e8;color:#23613b}.badge[data-state="Отменён"]{background:#fbe8e6;color:#902f28}
+.order-tools{background:#f2f6fc;border-radius:10px;padding:12px;margin:12px 0 16px}.order-tools form{margin:0}.order-tools label{margin:0}
+a.button{white-space:normal}.photo-card a{display:inline-block;margin-top:8px}.photo-card img{height:185px;background:#e9eef6;border-radius:8px}
+@media(max-width:640px){header{padding:10px 16px}main{margin-top:17px}section{padding:14px}.orders-list,.orders-list tbody{display:block}.orders-list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.orders-list tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:11px;margin-bottom:10px;padding:9px;gap:2px;min-width:0}.orders-list td{border:0;padding:5px;min-width:0;overflow-wrap:anywhere}.orders-list td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px}.orders-list td[colspan]{grid-column:1/-1}.orders-list .order-state{grid-row:1;grid-column:2;text-align:right}.photo-card img{height:155px}}
+</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
 
 def sha256_stream(stream):
     digest=hashlib.sha256()
@@ -133,7 +152,30 @@ def orders():
             rows.append({"number":r["number"],"date":r["created_at"][:16].replace("T"," ")+" UTC","name":p.get("name",""),"state":r["state"],"positions":len(p.get("positions",[])),"photos":len(p.get("attachments",[]))})
     finally: db.close()
     next_before=rows[49]["number"] if len(rows)>50 else None
-    return page("""<h1>Заказы с сайта</h1><section><form method="get" class="row"><label for="state">Статус</label><select id="state" name="state"><option value="">Все заказы</option>{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Показать</button></form><div class="tablewrap"><table><thead><tr><th>Заказ</th><th>Дата</th><th>Клиент</th><th>Позиций / фото</th><th>Статус</th></tr></thead><tbody>{% for r in rows %}<tr><td><a href="{{url_for('detail',number=r.number)}}">Заказ №{{r.number}}</a></td><td>{{r.date}}</td><td>{{r.name}}</td><td>{{r.positions}} / {{r.photos}}</td><td>{{r.state}}</td></tr>{% else %}<tr><td colspan="5">Заказов пока нет.</td></tr>{% endfor %}</tbody></table></div>{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before)}}">Более ранние заказы →</a></p>{% endif %}</section>""",rows=rows[:50],states=STATES,state=state,next_before=next_before)
+    return page("""
+<div class="page-heading"><h1>Заказы с сайта</h1></div>
+<section aria-label="Список заказов">
+<form method="get" class="row order-filter">
+<label for="state">Статус</label>
+<select id="state" name="state"><option value="">Все заказы</option>
+{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}
+</select><button>Показать</button>
+{% if state %}<a href="{{url_for('orders')}}">Сбросить</a>{% endif %}
+</form>
+<table class="orders-list"><thead><tr><th>Заказ</th><th>Клиент</th><th>Дата</th><th>Позиций / фото</th><th>Статус</th></tr></thead>
+<tbody>{% for r in rows %}
+<tr>
+<td><a class="order-number" href="{{url_for('detail',number=r.number)}}">№{{r.number}}</a></td>
+<td data-label="Клиент">{{r.name or '—'}}</td>
+<td data-label="Дата">{{r.date}}</td>
+<td data-label="Позиций / фото">{{r.positions}} / {{r.photos}}</td>
+<td class="order-state"><span class="badge" data-state="{{r.state}}">{{r.state}}</span></td>
+</tr>
+{% else %}<tr><td colspan="5">{{'Нет заказов с этим статусом.' if state else 'Заказов пока нет.'}}</td></tr>{% endfor %}
+</tbody></table>
+{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before)}}">Более ранние заказы →</a></p>{% endif %}
+</section>
+""",rows=rows[:50],states=STATES,state=state,next_before=next_before)
 
 @app.get("/order/<int:number>")
 def detail(number):
@@ -154,7 +196,7 @@ def detail(number):
                         photo_sizes[filename] = (width, height)
             except (OSError, ValueError, Image.DecompressionBombError):
                 continue
-    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><h1>Заказ №{{number}}</h1><section><h2>Клиент и доставка</h2><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><p><a class="button" href="{{url_for('download',number=number)}}">Скачать заказ и оригиналы ZIP</a></p>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы с сервера</button></form>{% endif %}</section>
+    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><div class="page-heading"><h1>Заказ №{{number}}</h1><span class="badge" data-state="{{state}}">{{state}}</span></div><section><h2>Клиент и доставка</h2><div class="row order-tools"><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><a class="button" href="{{url_for('download',number=number)}}">Скачать ZIP с оригиналами</a></div><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы с сервера</button></form>{% endif %}</section>
 {% for item in p.get('positions',[]) %}
 {% set idx=loop.index %}
 <section>
