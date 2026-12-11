@@ -35,7 +35,7 @@
 <h4 id="checkoutHeading">Оформление заказа</h4><p class="muted">Отправьте заявку. Мы согласуем макет, итоговую стоимость и доставку по электронной почте.</p>
 <form id="checkoutForm" method="post" action="/api/orders"><fieldset id="checkoutFields" disabled><label for="checkoutName">Ваше имя *</label><input id="checkoutName" name="name" required maxlength="120" autocomplete="given-name">
 <label for="checkoutEmail">Электронная почта *</label><input id="checkoutEmail" name="email" type="email" required maxlength="254" autocomplete="email">
-<label for="checkoutPhone">Телефон (необязательно)</label><input id="checkoutPhone" name="phone" type="tel" maxlength="40" autocomplete="tel">
+<label for="checkoutPhone">Телефон *</label><input id="checkoutPhone" name="phone" type="tel" required maxlength="40" autocomplete="tel">
 <label for="checkoutReceive">Способ получения</label><select id="checkoutReceive" name="receive"><option>Уточним позже</option><option>Самовывоз в Липецке</option><option>Курьер Яндекса</option><option>Отправка через Яндекс</option><option>Отправка через Ozon</option></select>
 <div id="checkoutAddressRow" hidden><label for="checkoutAddress">Адрес доставки или пункт выдачи (можно уточнить позже)</label><textarea id="checkoutAddress" name="address" maxlength="500" autocomplete="street-address" rows="2"></textarea></div>
 <label for="checkoutComment">Общие пожелания к заказу (необязательно)</label><textarea id="checkoutComment" name="comment" maxlength="3000" rows="3"></textarea>
@@ -45,5 +45,11 @@
 <button class="btn" id="checkoutSend" type="submit">Отправить заявку</button></fieldset>
 <progress id="checkoutProgress" max="100" value="0" hidden aria-label="Ход загрузки фотографий"></progress><p id="checkoutStatus" role="status" aria-live="polite"></p>
 </form></section><p class="status" id="cartStatus" role="status" aria-live="polite"></p><button type="button" class="text-action clear-local-cart" id="clearLocalCart" hidden>Очистить сохранённый черновик</button><p class="muted" id="cartVkHelp">Чтобы оформить заказ через ВКонтакте, скопируйте параметры, перейдите в сообщения ФотоКота и приложите оригиналы фотографий.</p></div></dialog>
-<script defer src="js/checkout.js?v=0f1e2043f907c04f"></script>
+<dialog class="modal" id="orderAcceptedDialog" aria-labelledby="orderAcceptedMessage">
+<div class="modal-content" style="position:relative;text-align:center;padding:2rem">
+<button type="button" class="close" data-close aria-label="Закрыть" style="position:absolute;top:.5rem;right:.5rem">×</button>
+<span aria-hidden="true" style="display:block;color:#16803c;font-size:3rem;line-height:1">✓</span>
+<p id="orderAcceptedMessage" style="font-size:1.25rem;font-weight:700;margin:.75rem 0 0">Заказ принят</p>
+</div></dialog>
+<script defer src="js/checkout.js?v=order-accepted-20261211"></script>
 </body></html>
