@@ -42,6 +42,18 @@ a,button,input,select{outline-offset:3px}
 .order-tools{background:#f2f6fc;border-radius:10px;padding:12px;margin:12px 0 16px}.order-tools form{margin:0}.order-tools label{margin:0}
 a.button{white-space:normal}.photo-card a{display:inline-block;margin-top:8px}.photo-card img{height:185px;background:#e9eef6;border-radius:8px}
 @media(max-width:640px){header{padding:10px 16px}main{margin-top:17px}section{padding:14px}.orders-list,.orders-list tbody{display:block}.orders-list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.orders-list tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:11px;margin-bottom:10px;padding:9px;gap:2px;min-width:0}.orders-list td{border:0;padding:5px;min-width:0;overflow-wrap:anywhere}.orders-list td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px}.orders-list td[colspan]{grid-column:1/-1}.orders-list .order-state{grid-row:1;grid-column:2;text-align:right}.photo-card img{height:155px}}
+
+.position-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;align-items:stretch}
+.position-layout.without-photos{grid-template-columns:1fr}
+.position-layout dl{margin:0;grid-template-columns:minmax(110px,1fr) minmax(0,1.35fr)}
+.position-photos{display:flex;flex-direction:column;min-width:0}
+.position-photos h3{margin:0 0 8px}
+.position-photos .photo-grid{flex:1}
+.position-photos .photo-card{display:flex;flex-direction:column}
+.position-photos .photo-preview{position:relative;min-height:180px;flex:1;margin-bottom:8px}
+.position-photos .photo-preview img{position:absolute;inset:0;width:100%;height:100%;margin:0}
+@media(max-width:700px){.position-layout{grid-template-columns:1fr;gap:16px}}
+@media(max-width:520px){.position-layout dl{grid-template-columns:1fr}}
 </style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
 
 def sha256_stream(stream):
@@ -199,8 +211,10 @@ def detail(number):
     return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><div class="page-heading"><h1>Заказ №{{number}}</h1><span class="badge" data-state="{{state}}">{{state}}</span></div><section><h2>Клиент и доставка</h2><div class="row order-tools"><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><a class="button" href="{{url_for('download',number=number)}}">Скачать ZIP с оригиналами</a></div><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы с сервера</button></form>{% endif %}</section>
 {% for item in p.get('positions',[]) %}
 {% set idx=loop.index %}
+{% set photos=p.get('attachments',[])|selectattr('position','equalto',idx)|list %}
 <section>
 <h2>{{idx}}. {{item.get('name')}}</h2>
+<div class="position-layout{{ ' without-photos' if not photos else '' }}">
 <dl>
 {% for label,key in position_fields %}
 <dt>{{label}}</dt><dd>{{item.get(key) if item.get(key) not in (none, '') else '—'}}</dd>
@@ -209,19 +223,23 @@ def detail(number):
 {% if item.get('pack') and item.get('ribbon') %}<dt>Лента</dt><dd>{{item.ribbon}}</dd>{% endif %}
 {% if item.get('modules') %}<dt>Модули (В × Ш, см)</dt><dd>{% for module in item.modules %}{{module|join(' × ')}}{{', ' if not loop.last else ''}}{% endfor %}</dd>{% endif %}
 </dl>
+{% if photos %}<div class="position-photos">
 <h3>Оригиналы</h3>
 <div class="photo-grid">
-{% for photo in p.get('attachments',[]) if photo.position==idx %}
+{% for photo in photos %}
 <article class="photo-card">
 {% set dimensions=photo_sizes.get(photo.stored_name) %}
-{% if dimensions %}<img loading="lazy" decoding="async" src="{{url_for('preview',number=number,index=photo.stored_name)}}" alt="Превью фотографии">{% endif %}
+{% if dimensions %}<div class="photo-preview"><img loading="lazy" decoding="async" src="{{url_for('preview',number=number,index=photo.stored_name)}}" alt="Превью фотографии"></div>{% endif %}
 <strong>{{photo.original_name}}</strong>
 <div>{{'%.2f'|format(photo.bytes/1048576)}} МБ · {{photo.bytes}} байт{% if dimensions %} · {{dimensions[0]}} × {{dimensions[1]}} px{% endif %}</div>
 {% if not dimensions %}<p class="muted">Превью недоступно</p>{% endif %}
 <a href="{{url_for('original',number=number,index=photo.stored_name)}}">Скачать оригинал</a>
 </article>
-{% else %}<p class="muted">Нет вложений</p>{% endfor %}
-</div></section>
+{% endfor %}
+</div></div>{% endif %}
+</div>
+{% if not photos %}<p class="muted">Нет вложений</p>{% endif %}
+</section>
 {% endfor %}""",number=number,p=p,state=r["state"],purge=purge["phase"] if purge else "",
                 created=r["created_at"],states=STATES,photo_sizes=photo_sizes,
                 fields=[("Имя","name"),("Почта","email"),("Телефон","phone"),("Получение","receive"),("Адрес","address"),("Пожелания","comment")],
