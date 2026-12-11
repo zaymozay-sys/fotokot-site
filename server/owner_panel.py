@@ -54,7 +54,7 @@ a.button{white-space:normal}.photo-card a{display:inline-block;margin-top:8px}.p
 .position-photos .photo-preview img{position:absolute;inset:0;width:100%;height:100%;margin:0}
 @media(max-width:700px){.position-layout{grid-template-columns:1fr;gap:16px}}
 @media(max-width:520px){.position-layout dl{grid-template-columns:1fr}}
-</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
+textarea{font:inherit;width:min(100%,560px);padding:9px;border:1px solid #bcc8da;border-radius:7px;display:block;margin-bottom:12px}form>input:not([type=hidden]){display:block;margin-bottom:12px}</style></head><body><header><strong>ФотоКот · Управление заказами</strong>{% if logged %}<form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Выйти</button></form>{% endif %}</header><main>BODY</main></body></html>"""
 
 def sha256_stream(stream):
     digest=hashlib.sha256()
@@ -137,6 +137,7 @@ def db_open():
     )""")
     db.execute("CREATE TABLE IF NOT EXISTS order_state (number INTEGER PRIMARY KEY, state TEXT NOT NULL, changed_at TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS photo_purge (number INTEGER PRIMARY KEY, phase TEXT NOT NULL, file_count INTEGER NOT NULL, started_at TEXT NOT NULL, finished_at TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS order_operator (number INTEGER PRIMARY KEY, edits TEXT NOT NULL DEFAULT '{}', trashed INTEGER NOT NULL DEFAULT 0)")
     db.commit()
     return root,db
 
@@ -150,29 +151,32 @@ def orders():
     root,db=db_open()
     state=request.args.get("state","")
     after=request.args.get("before",type=int)
-    conditions=[];args=[]
+    trash=request.args.get("trash")=="1"
+    conditions=["COALESCE(op.trashed,0)=?"];args=[int(trash)]
     if state in STATES:
         conditions.append("COALESCE(s.state,'Новый')=?");args.append(state)
     if after and after>0:
         conditions.append("o.number<?");args.append(after)
-    q="SELECT o.number,o.created_at,o.payload,COALESCE(s.state,'Новый') AS state FROM orders o LEFT JOIN order_state s ON o.number=s.number"
+    q="SELECT o.number,o.created_at,o.payload,op.edits,COALESCE(s.state,'Новый') AS state FROM orders o LEFT JOIN order_state s ON o.number=s.number LEFT JOIN order_operator op ON op.number=o.number"
     if conditions: q+=" WHERE "+" AND ".join(conditions)
     try:
         rows=[]
         for r in db.execute(q+" ORDER BY o.number DESC LIMIT 51",args):
             p=json.loads(r["payload"])
+            p.update(json.loads(r["edits"] or "{}"))
             rows.append({"number":r["number"],"date":r["created_at"][:16].replace("T"," ")+" UTC","name":p.get("name",""),"state":r["state"],"positions":len(p.get("positions",[])),"photos":len(p.get("attachments",[]))})
     finally: db.close()
     next_before=rows[49]["number"] if len(rows)>50 else None
     return page("""
-<div class="page-heading"><h1>Заказы с сайта</h1></div>
+<div class="page-heading"><h1>{{'Корзина заказов' if trash else 'Заказы с сайта'}}</h1><a href="{{url_for('orders') if trash else url_for('orders',trash=1)}}">{{'К заказам' if trash else 'Корзина заказов'}}</a></div>
 <section aria-label="Список заказов">
 <form method="get" class="row order-filter">
+{% if trash %}<input type="hidden" name="trash" value="1">{% endif %}
 <label for="state">Статус</label>
 <select id="state" name="state"><option value="">Все заказы</option>
 {% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}
 </select><button>Показать</button>
-{% if state %}<a href="{{url_for('orders')}}">Сбросить</a>{% endif %}
+{% if state %}<a href="{{url_for('orders',trash=1 if trash else None)}}">Сбросить</a>{% endif %}
 </form>
 <table class="orders-list"><thead><tr><th>Заказ</th><th>Клиент</th><th>Дата</th><th>Позиций / фото</th><th>Статус</th></tr></thead>
 <tbody>{% for r in rows %}
@@ -185,16 +189,18 @@ def orders():
 </tr>
 {% else %}<tr><td colspan="5">{{'Нет заказов с этим статусом.' if state else 'Заказов пока нет.'}}</td></tr>{% endfor %}
 </tbody></table>
-{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before)}}">Более ранние заказы →</a></p>{% endif %}
+{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before,trash=1 if trash else None)}}">Более ранние заказы →</a></p>{% endif %}
 </section>
-""",rows=rows[:50],states=STATES,state=state,next_before=next_before)
+""",rows=rows[:50],states=STATES,state=state,next_before=next_before,trash=trash)
 
 @app.get("/order/<int:number>")
 def detail(number):
     root,db=db_open()
     try:
         r=one(db,number); p=json.loads(r["payload"]); purge=db.execute("SELECT phase FROM photo_purge WHERE number=?",(number,)).fetchone()
+        edits, trashed = operator_data(db, number)
     finally: db.close()
+    p.update(edits)
     photo_sizes = {}
     if not purge:
         folder = safe_child(root, r["folder"])
@@ -208,7 +214,7 @@ def detail(number):
                         photo_sizes[filename] = (width, height)
             except (OSError, ValueError, Image.DecompressionBombError):
                 continue
-    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><div class="page-heading"><h1>Заказ №{{number}}</h1><span class="badge" data-state="{{state}}">{{state}}</span></div><section><h2>Клиент и доставка</h2><div class="row order-tools"><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><a class="button" href="{{url_for('download',number=number)}}">Скачать ZIP с оригиналами</a></div><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы с сервера</button></form>{% endif %}</section>
+    return page("""<p><a href="{{url_for('orders')}}">← Все заказы</a></p><div class="page-heading"><h1>Заказ №{{number}}</h1><span class="badge" data-state="{{state}}">{{'В корзине' if trashed else state}}</span></div><section><h2>Клиент и доставка</h2><div class="row order-tools"><a href="{{url_for('edit_order',number=number)}}">Редактировать заказ</a><a href="{{url_for('trash_order',number=number)}}">{{'Восстановить из корзины' if trashed else 'Удалить в корзину'}}</a><form method="post" action="{{url_for('change_state',number=number)}}" class="row"><input type="hidden" name="csrf" value="{{csrf}}"><label for="state">Статус</label><select name="state" id="state">{% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}</select><button>Сохранить статус</button></form><a class="button" href="{{url_for('download',number=number)}}">Скачать ZIP с оригиналами</a></div><dl>{% for label,key in fields %}<dt>{{label}}</dt><dd>{{p.get(key) or '—'}}</dd>{% endfor %}<dt>Создан</dt><dd>{{created}}</dd><dt>Оферта</dt><dd>{% if p.get('offer_accepted') %}Принята{% else %}Не подтверждена{% endif %}</dd></dl>{% if purge=='pending' %}<p class="danger">Удаление оригиналов не завершено. Повторите операцию.</p>{% elif purge=='done' %}<p class="muted">Оригиналы удалены из основного хранилища.</p>{% endif %}{% if (state in ('Передан','Отменён') and p.get('attachments')) or purge=='pending' %}<hr><h3>Удалить оригиналы</h3><p class="muted">Удаляйте только после завершения необходимой обработки и при отсутствии основания для дальнейшего хранения. Сведения о заказе сохраняются. Копии вне сервера удаляются отдельно.</p><form method="post" action="{{url_for('purge_photos',number=number)}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Для подтверждения введите «УДАЛИТЬ» <input name="confirm" required autocomplete="off"></label><button>Удалить оригиналы с сервера</button></form>{% endif %}</section>
 {% for item in p.get('positions',[]) %}
 {% set idx=loop.index %}
 {% set photos=p.get('attachments',[])|selectattr('position','equalto',idx)|list %}
@@ -241,9 +247,76 @@ def detail(number):
 {% if not photos %}<p class="muted">Нет вложений</p>{% endif %}
 </section>
 {% endfor %}""",number=number,p=p,state=r["state"],purge=purge["phase"] if purge else "",
-                created=r["created_at"],states=STATES,photo_sizes=photo_sizes,
+                created=r["created_at"],states=STATES,photo_sizes=photo_sizes,trashed=trashed,
                 fields=[("Имя","name"),("Почта","email"),("Телефон","phone"),("Получение","receive"),("Адрес","address"),("Пожелания","comment")],
                 position_fields=[("Размер","size"),("Количество","qty"),("Лиц / питомцев","faces"),("Получение позиции","receive"),("Желаемая дата","date"),("Пожелания к позиции","comment"),("Композиция","modularCode")])
+
+
+EDIT_FIELDS = (
+    ("name", "Имя", 120), ("email", "Электронная почта", 254),
+    ("phone", "Телефон", 40), ("receive", "Способ получения", 80),
+    ("address", "Адрес", 500), ("comment", "Пожелания", 3000),
+)
+
+def operator_data(db, number):
+    row = db.execute("SELECT edits, trashed FROM order_operator WHERE number=?", (number,)).fetchone()
+    return (json.loads(row["edits"]), bool(row["trashed"])) if row else ({}, False)
+
+@app.route("/order/<int:number>/edit", methods=["GET", "POST"])
+def edit_order(number):
+    _, db = db_open()
+    try:
+        row = one(db, number)
+        if request.method == "POST":
+            edits = {}
+            for key, _, limit in EDIT_FIELDS:
+                value = request.form.get(key, "").strip()
+                if len(value) > limit or "\x00" in value or (key == "name" and not value):
+                    abort(400)
+                edits[key] = value
+            db.execute("INSERT INTO order_operator(number,edits) VALUES(?,?) ON CONFLICT(number) DO UPDATE SET edits=excluded.edits",
+                       (number, json.dumps(edits, ensure_ascii=False)))
+            db.commit()
+            return redirect(url_for("detail", number=number), code=303)
+        values = json.loads(row["payload"])
+        edits, _ = operator_data(db, number)
+        values.update(edits)
+    finally:
+        db.close()
+    return page("""<h1>Редактирование заказа №{{number}}</h1><section><form method="post">
+<input type="hidden" name="csrf" value="{{csrf}}">
+{% for key,label,limit in fields %}
+<label for="edit-{{key}}">{{label}}</label>
+{% if key in ('address','comment') %}
+<textarea id="edit-{{key}}" name="{{key}}" maxlength="{{limit}}" rows="3">{{values.get(key) or ''}}</textarea>
+{% else %}
+<input id="edit-{{key}}" name="{{key}}" value="{{values.get(key) or ''}}" maxlength="{{limit}}"
+type="{{'email' if key=='email' else 'tel' if key=='phone' else 'text'}}" {% if key=='name' %}required{% endif %}>
+{% endif %}
+{% endfor %}
+<div class="row"><button>Сохранить</button><a href="{{url_for('detail',number=number)}}">Отмена</a></div>
+</form></section>""", number=number, fields=EDIT_FIELDS, values=values)
+
+@app.route("/order/<int:number>/trash", methods=["GET", "POST"])
+def trash_order(number):
+    _, db = db_open()
+    try:
+        one(db, number)
+        _, trashed = operator_data(db, number)
+        if request.method == "POST":
+            action = request.form.get("action")
+            if action not in ("trash", "restore"):
+                abort(400)
+            db.execute("INSERT INTO order_operator(number,trashed) VALUES(?,?) ON CONFLICT(number) DO UPDATE SET trashed=excluded.trashed",
+                       (number, int(action == "trash")))
+            db.commit()
+            return redirect(url_for("orders", trash=1) if action == "trash" else url_for("detail", number=number), code=303)
+    finally:
+        db.close()
+    return page("""<h1>{{'Восстановить' if trashed else 'Удалить в корзину'}} заказ №{{number}}?</h1>
+<section><form method="post" class="row"><input type="hidden" name="csrf" value="{{csrf}}">
+<button name="action" value="{{'restore' if trashed else 'trash'}}">{{'Восстановить' if trashed else 'Удалить в корзину'}}</button>
+<a href="{{url_for('detail',number=number)}}">Отмена</a></form></section>""", number=number, trashed=trashed)
 
 @app.post("/order/<int:number>/state")
 def change_state(number):
