@@ -9,6 +9,7 @@ import tempfile
 import zipfile
 import hashlib
 import io
+import csv
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 from pathlib import Path
@@ -146,37 +147,100 @@ def one(db,number):
     if row is None: abort(404)
     return row
 
+def matches_order(number, payload, term):
+    if not term:
+        return True
+    number_term = term.removeprefix("№").strip()
+    if number_term.isdecimal() and number_term.lstrip("0") == str(number):
+        return True
+    if term.casefold() in (payload.get("name") or "").casefold():
+        return True
+    digits = "".join(c for c in term if c.isdecimal())
+    phone = "".join(c for c in (payload.get("phone") or "") if c.isdecimal())
+    if len(digits) == 11 and digits[0] in "78":
+        digits = digits[1:]
+    return len(digits) >= 3 and all(c.isdecimal() or c in "+-() " for c in term) and digits in phone
+
+
+def order_filters():
+    state = request.args.get("state", "")
+    return (state if state in STATES else "", request.args.get("trash") == "1",
+            request.args.get("q", "").strip()[:120])
+
+
+def order_rows(state, trash, term, before=None):
+    _, db = db_open()
+    conditions = ["COALESCE(op.trashed,0)=?"]
+    args = [int(trash)]
+    if state:
+        conditions.append("COALESCE(s.state,'Новый')=?")
+        args.append(state)
+    if before and before > 0:
+        conditions.append("o.number<?")
+        args.append(before)
+    sql = """SELECT o.number,o.created_at,o.payload,op.edits,COALESCE(s.state,'Новый') AS state
+             FROM orders o LEFT JOIN order_state s ON o.number=s.number
+             LEFT JOIN order_operator op ON op.number=o.number
+             WHERE """ + " AND ".join(conditions) + " ORDER BY o.number DESC"
+    try:
+        for record in db.execute(sql, args):
+            payload = json.loads(record["payload"])
+            payload.update(json.loads(record["edits"] or "{}"))
+            if matches_order(record["number"], payload, term):
+                yield {"number": record["number"], "date": record["created_at"][:16].replace("T", " ")+" UTC",
+                       "name": payload.get("name"), "email": payload.get("email"), "phone": payload.get("phone"),
+                       "state": record["state"], "positions": len(payload.get("positions", [])),
+                       "photos": len(payload.get("attachments", []))}
+    finally:
+        db.close()
+
+
+def csv_cell(value):
+    value = str(value if value is not None else "")
+    if value[:1] in ("\t", "\r", "\n") or value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+@app.get("/orders.csv")
+def export_orders():
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, delimiter=";")
+    keys = ("number", "date", "name", "email", "phone", "state", "positions", "photos")
+    writer.writerow(("Номер", "Дата", "Клиент", "Почта", "Телефон", "Статус", "Позиций", "Фото"))
+    for row in order_rows(*order_filters()):
+        writer.writerow(csv_cell(row[key]) for key in keys)
+    return send_file(io.BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv",
+                     as_attachment=True, download_name="fotokot-orders.csv", conditional=False)
+
+
 @app.get("/")
 def orders():
-    root,db=db_open()
-    state=request.args.get("state","")
-    after=request.args.get("before",type=int)
-    trash=request.args.get("trash")=="1"
-    conditions=["COALESCE(op.trashed,0)=?"];args=[int(trash)]
-    if state in STATES:
-        conditions.append("COALESCE(s.state,'Новый')=?");args.append(state)
-    if after and after>0:
-        conditions.append("o.number<?");args.append(after)
-    q="SELECT o.number,o.created_at,o.payload,op.edits,COALESCE(s.state,'Новый') AS state FROM orders o LEFT JOIN order_state s ON o.number=s.number LEFT JOIN order_operator op ON op.number=o.number"
-    if conditions: q+=" WHERE "+" AND ".join(conditions)
+    state, trash, term = order_filters()
+    after = request.args.get("before", type=int)
+    rows = []
+    matches = order_rows(state, trash, term, after)
     try:
-        rows=[]
-        for r in db.execute(q+" ORDER BY o.number DESC LIMIT 51",args):
-            p=json.loads(r["payload"])
-            p.update(json.loads(r["edits"] or "{}"))
-            rows.append({"number":r["number"],"date":r["created_at"][:16].replace("T"," ")+" UTC","name":p.get("name",""),"state":r["state"],"positions":len(p.get("positions",[])),"photos":len(p.get("attachments",[]))})
-    finally: db.close()
-    next_before=rows[49]["number"] if len(rows)>50 else None
+        for row in matches:
+            rows.append(row)
+            if len(rows) == 51:
+                break
+    finally:
+        matches.close()
+    next_before = rows[49]["number"] if len(rows) > 50 else None
     return page("""
 <div class="page-heading"><h1>{{'Корзина заказов' if trash else 'Заказы с сайта'}}</h1><a href="{{url_for('orders') if trash else url_for('orders',trash=1)}}">{{'К заказам' if trash else 'Корзина заказов'}}</a></div>
 <section aria-label="Список заказов">
 <form method="get" class="row order-filter">
 {% if trash %}<input type="hidden" name="trash" value="1">{% endif %}
+<label for="order-search">Поиск</label><input id="order-search" name="q" value="{{term}}" maxlength="120" placeholder="Номер, имя или телефон">
 <label for="state">Статус</label>
 <select id="state" name="state"><option value="">Все заказы</option>
 {% for item in states %}<option {% if item==state %}selected{% endif %}>{{item}}</option>{% endfor %}
 </select><button>Показать</button>
-{% if state %}<a href="{{url_for('orders',trash=1 if trash else None)}}">Сбросить</a>{% endif %}
+{% if state or term %}<a href="{{url_for('orders',trash=1 if trash else None)}}">Сбросить</a>{% endif %}
+{% if not trash and state != 'Новый' %}<a href="{{url_for('orders',state='Новый')}}">Новые</a>{% endif %}
+<a href="{{url_for('export_orders',state=state,q=term,trash=1 if trash else None)}}">Скачать CSV</a>
 </form>
 <table class="orders-list"><thead><tr><th>Заказ</th><th>Клиент</th><th>Дата</th><th>Позиций / фото</th><th>Статус</th></tr></thead>
 <tbody>{% for r in rows %}
@@ -187,11 +251,11 @@ def orders():
 <td data-label="Позиций / фото">{{r.positions}} / {{r.photos}}</td>
 <td class="order-state"><span class="badge" data-state="{{r.state}}">{{r.state}}</span></td>
 </tr>
-{% else %}<tr><td colspan="5">{{'Нет заказов с этим статусом.' if state else 'Заказов пока нет.'}}</td></tr>{% endfor %}
+{% else %}<tr><td colspan="5">{{'Заказы не найдены.' if state or term else 'Заказов пока нет.'}}</td></tr>{% endfor %}
 </tbody></table>
-{% if next_before %}<p><a href="{{url_for('orders',state=state,before=next_before,trash=1 if trash else None)}}">Более ранние заказы →</a></p>{% endif %}
+{% if next_before %}<p><a href="{{url_for('orders',state=state,q=term,before=next_before,trash=1 if trash else None)}}">Более ранние заказы →</a></p>{% endif %}
 </section>
-""",rows=rows[:50],states=STATES,state=state,next_before=next_before,trash=trash)
+""",rows=rows[:50],states=STATES,state=state,next_before=next_before,trash=trash,term=term)
 
 @app.get("/order/<int:number>")
 def detail(number):
