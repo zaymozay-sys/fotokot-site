@@ -46,24 +46,39 @@
     return ()=>{prior.forEach(([n,disabled])=>n.disabled=disabled);links.forEach(n=>n.removeEventListener('click',block,true))};
   };
   dialog.addEventListener('click',e=>{if(busy&&e.target===dialog){e.stopImmediatePropagation();e.preventDefault()}},true);
-  form.addEventListener('submit',e=>{
+  form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(!live||!ready||fields.disabled||busy||received||!cart.length||!$('checkoutAccepted').checked||!form.reportValidity())return;
     const totalFiles=cart.flatMap(x=>x.attachments||[]);
     if(attachmentBytes(totalFiles)>uploadMaxTotal||totalFiles.some(f=>f.size>uploadMaxFile)){tell('Превышен допустимый объём фотографий.');return}
     const data=new FormData(form);data.set('offer_accepted','true');data.set('offer_version',version);
     if(!attempt)attempt=crypto.randomUUID();data.set('request_id',attempt);
-    const positions=cart.map((x,i)=>{
-      const {attachments=[],...item}=x;
-      attachments.forEach((f,j)=>data.append('photo_'+i+'_'+j,f,f.name));
-      return {...item,fileCount:attachments.length};
-    });
-    data.set('positions',JSON.stringify(positions));
-    busy=true;const unlock=lock();progress.hidden=false;progress.value=0;tell('Отправляем оригиналы…');
-    const req=new XMLHttpRequest();req.open('POST','/api/orders');req.timeout=600000;
-    req.upload.addEventListener('progress',ev=>{if(ev.lengthComputable){progress.value=Math.round(100*ev.loaded/ev.total);if(progress.value===100)tell('Проверяем и сохраняем заявку…')}});
+    busy=true;
+    const unlock=lock();
     const finish=()=>{busy=false;unlock();progress.hidden=true;refresh()};
     const fail=message=>{finish();tell(message+' Заявка сохранена в открытой вкладке; можно повторить отправку.')};
+    tell(totalFiles.length?'Подготавливаем оригиналы…':'Отправляем заявку…');
+    const positions=[];
+    for(const [i,position] of cart.entries()){
+      const {attachments=[],...item}=position;
+      for(const [j,file] of attachments.entries()){
+        try{
+          // Read the original before handing it to the browser's upload transport.
+          const bytes=await file.arrayBuffer();
+          if(bytes.byteLength!==file.size)throw new Error('File size changed');
+          data.append('photo_'+i+'_'+j,new Blob([bytes],{type:file.type}),file.name);
+        }catch{
+          finish();
+          tell('Не удалось прочитать фото «'+file.name+'». Откройте позицию в корзине и прикрепите этот файл заново.');
+          return;
+        }
+      }
+      positions.push({...item,fileCount:attachments.length});
+    }
+    data.set('positions',JSON.stringify(positions));
+    progress.hidden=false;progress.value=0;tell(totalFiles.length?'Отправляем оригиналы…':'Отправляем заявку…');
+    const req=new XMLHttpRequest();req.open('POST','/api/orders');req.timeout=600000;
+    req.upload.addEventListener('progress',ev=>{if(ev.lengthComputable){progress.value=Math.round(100*ev.loaded/ev.total);if(progress.value===100)tell('Проверяем и сохраняем заявку…')}});
     req.onload=()=>{
       let response;try{response=JSON.parse(req.responseText)}catch{}
       if(req.status>=200&&req.status<300&&Number.isSafeInteger(response?.order_number)&&response.order_number>0){
