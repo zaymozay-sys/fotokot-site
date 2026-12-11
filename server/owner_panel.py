@@ -274,6 +274,15 @@ def edit_order(number):
                 if len(value) > limit or "\x00" in value or (key == "name" and not value):
                     abort(400)
                 edits[key] = value
+            original = json.loads(row["payload"])
+            positions = []
+            for index, item in enumerate(original.get("positions", []), 1):
+                qty = request.form.get(f"qty_{index}", type=int)
+                note = request.form.get(f"note_{index}", "").strip()
+                if qty is None or not 1 <= qty <= 20 or len(note) > 3000 or "\x00" in note:
+                    abort(400)
+                positions.append({**item, "qty": qty, "comment": note})
+            edits["positions"] = positions
             db.execute("INSERT INTO order_operator(number,edits) VALUES(?,?) ON CONFLICT(number) DO UPDATE SET edits=excluded.edits",
                        (number, json.dumps(edits, ensure_ascii=False)))
             db.commit()
@@ -294,6 +303,12 @@ def edit_order(number):
 type="{{'email' if key=='email' else 'tel' if key=='phone' else 'text'}}" {% if key=='name' %}required{% endif %}>
 {% endif %}
 {% endfor %}
+{% for item in values.get('positions', []) %}
+{% set idx=loop.index %}
+<fieldset><legend>{{idx}}. {{item.get('name')}}</legend>
+<label>Количество <input name="qty_{{idx}}" type="number" min="1" max="20" value="{{item.get('qty')}}" required></label>
+<label>Пожелания <textarea name="note_{{idx}}" maxlength="3000" rows="2">{{item.get('comment') or ''}}</textarea></label>
+</fieldset>{% endfor %}
 <div class="row"><button>Сохранить</button><a href="{{url_for('detail',number=number)}}">Отмена</a></div>
 </form></section>""", number=number, fields=EDIT_FIELDS, values=values)
 
