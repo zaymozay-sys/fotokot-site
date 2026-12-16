@@ -1,0 +1,6 @@
+/* Candidate only: load AFTER current site.css, on staging first.
+   Sticky desktop header, one offset only. Mobile retains current rules. */
+@media (min-width: 761px) {
+  html { scroll-padding-top: var(--fk-desktop-anchor-offset, 84px); }
+  section[id], #top, #feedbackCard, #giftFinder { scroll-margin-top: 0; }
+}
